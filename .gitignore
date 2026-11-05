@@ -1,0 +1,16 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.tsupgrader/
+.idea/
+flutter_atlas_project/.dart_tool/
+flutter_atlas_project/build/
+flutter_atlas_project/.pub-cache/
+flutter_atlas_project/.pub/
+flutter_atlas_project/.flutter-plugins-dependencies
+

@@ -1,0 +1,853 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../models/atlas_models.dart';
+import '../state/atlas_state.dart';
+import '../theme/app_theme.dart';
+import '../widgets/apple_button.dart';
+import '../widgets/inset_grouped_list.dart';
+
+class AdminOverviewScreen extends StatelessWidget {
+  final AtlasState state;
+  final VoidCallback onNavigateToCoaches;
+  final VoidCallback onNavigateToClients;
+  final VoidCallback onNavigateToFinance;
+
+  const AdminOverviewScreen({
+    super.key,
+    required this.state,
+    required this.onNavigateToCoaches,
+    required this.onNavigateToClients,
+    required this.onNavigateToFinance,
+  });
+
+  void _showAddCoachSheet(BuildContext context) {
+    HapticFeedback.mediumImpact();
+    final nameCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    final temporaryPasswordCtrl = TextEditingController();
+    final specialtyCtrl = TextEditingController();
+    final rateCtrl = TextEditingController(text: '40');
+    CommissionType commType = CommissionType.percentage;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          return Container(
+            padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 16,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+            ),
+            decoration: BoxDecoration(
+              color: isDark ? AppTheme.darkCard : AppTheme.lightCard,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppTheme.secondaryText(isDark)
+                            .withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'ADD FITNESS COACH',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
+                      color: isDark ? Colors.white : Colors.black,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildInputField(
+                      context, 'Full Name', nameCtrl, Icons.person_outline),
+                  const SizedBox(height: 10),
+                  _buildInputField(
+                      context, 'Email Address', emailCtrl, Icons.mail_outline),
+                  const SizedBox(height: 10),
+                  _buildInputField(
+                    context,
+                    'Temporary Password (8+ characters)',
+                    temporaryPasswordCtrl,
+                    Icons.lock_outline,
+                    obscureText: true,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Give this password to the coach. They must change it when they first sign in.',
+                    style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                          color: AppTheme.secondaryText(isDark),
+                        ),
+                  ),
+                  const SizedBox(height: 10),
+                  _buildInputField(context, 'Specialty (e.g. Strength, HYROX)',
+                      specialtyCtrl, Icons.fitness_center_outlined),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => setSheetState(
+                              () => commType = CommissionType.percentage),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(
+                              color: commType == CommissionType.percentage
+                                  ? (isDark ? Colors.white : Colors.black)
+                                  : AppTheme.hairline(isDark),
+                              width:
+                                  commType == CommissionType.percentage ? 2 : 1,
+                            ),
+                          ),
+                          child: const Text('Percentage (%)'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => setSheetState(
+                              () => commType = CommissionType.fixedPerSession),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(
+                              color: commType == CommissionType.fixedPerSession
+                                  ? (isDark ? Colors.white : Colors.black)
+                                  : AppTheme.hairline(isDark),
+                              width: commType == CommissionType.fixedPerSession
+                                  ? 2
+                                  : 1,
+                            ),
+                          ),
+                          child: const Text('Fixed (₱/session)'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  _buildInputField(
+                    context,
+                    commType == CommissionType.percentage
+                        ? 'Commission Rate (% e.g. 40)'
+                        : 'Rate (₱/session e.g. 500)',
+                    rateCtrl,
+                    Icons.payments_outlined,
+                  ),
+                  const SizedBox(height: 20),
+                  AppleButton(
+                    label: 'Create Coach Profile',
+                    isFullWidth: true,
+                    onPressed: () async {
+                      final email = emailCtrl.text.trim();
+                      if (nameCtrl.text.trim().isEmpty ||
+                          !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                              .hasMatch(email) ||
+                          temporaryPasswordCtrl.text.trim().length < 8) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Enter a name, valid email, and temporary password with at least 8 characters.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      final double val = double.tryParse(rateCtrl.text) ?? 40.0;
+                      final newCoach = Coach(
+                        id: 'coach_${DateTime.now().millisecondsSinceEpoch}',
+                        name: nameCtrl.text.trim(),
+                        email: email.toLowerCase(),
+                        phone: '+1 (415) 555-0199',
+                        specialty: specialtyCtrl.text.trim().isEmpty
+                            ? 'Personal Trainer'
+                            : specialtyCtrl.text.trim(),
+                        commissionType: commType,
+                        commissionRate: commType == CommissionType.percentage
+                            ? (val / 100.0)
+                            : val,
+                        joinedDate: DateTime.now(),
+                      );
+                      final bool added;
+                      try {
+                        added = await state.addCoach(
+                          newCoach,
+                          temporaryPassword: temporaryPasswordCtrl.text,
+                        );
+                      } on StateError catch (error) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Could not create coach: $error'),
+                          ),
+                        );
+                        return;
+                      } on Exception catch (error) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Could not create coach: $error'),
+                          ),
+                        );
+                        return;
+                      }
+                      if (!context.mounted || !ctx.mounted) return;
+                      if (!added) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'A coach account with this email already exists.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      Navigator.pop(ctx);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _showRecordPaymentSheet(BuildContext context) {
+    HapticFeedback.mediumImpact();
+    final activeClients =
+        state.clients.where((client) => client.isActive).toList();
+    if (activeClients.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Add or restore a client to record a sale.')),
+      );
+      return;
+    }
+    String selectedClientId = activeClients.first.id;
+    String selectedPackageId = state.packages.first.id;
+    PaymentStatus pStatus = PaymentStatus.paid;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final currentPackage = state.packages.firstWhere(
+              (p) => p.id == selectedPackageId,
+              orElse: () => state.packages.first);
+
+          return Container(
+            padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 16,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+            ),
+            decoration: BoxDecoration(
+              color: isDark ? AppTheme.darkCard : AppTheme.lightCard,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppTheme.secondaryText(isDark)
+                            .withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'RECORD PACKAGE SALE',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
+                      color: isDark ? Colors.white : Colors.black,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  // Select Client
+                  Text('Select Client',
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.secondaryText(isDark))),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<String>(
+                    value: selectedClientId,
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: isDark
+                          ? const Color(0xFF1C1C1E)
+                          : const Color(0xFFF2F2F7),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none),
+                    ),
+                    items: activeClients
+                        .map((c) =>
+                            DropdownMenuItem(value: c.id, child: Text(c.name)))
+                        .toList(),
+                    onChanged: (val) =>
+                        setSheetState(() => selectedClientId = val!),
+                  ),
+                  const SizedBox(height: 12),
+                  // Select Package
+                  Text('Select Package',
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.secondaryText(isDark))),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<String>(
+                    value: selectedPackageId,
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: isDark
+                          ? const Color(0xFF1C1C1E)
+                          : const Color(0xFFF2F2F7),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none),
+                    ),
+                    items: state.packages
+                        .map((p) => DropdownMenuItem(
+                            value: p.id,
+                            child: Text(
+                                '${p.title} (₱${p.price.toStringAsFixed(0)})')))
+                        .toList(),
+                    onChanged: (val) =>
+                        setSheetState(() => selectedPackageId = val!),
+                  ),
+                  const SizedBox(height: 12),
+                  // Payment status toggle
+                  Text('Payment Status',
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.secondaryText(isDark))),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () =>
+                              setSheetState(() => pStatus = PaymentStatus.paid),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(
+                              color: pStatus == PaymentStatus.paid
+                                  ? (isDark ? Colors.white : Colors.black)
+                                  : AppTheme.hairline(isDark),
+                              width: pStatus == PaymentStatus.paid ? 2 : 1,
+                            ),
+                          ),
+                          child: const Text('Collected / Paid'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => setSheetState(
+                              () => pStatus = PaymentStatus.pending),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(
+                              color: pStatus == PaymentStatus.pending
+                                  ? AppTheme.secondaryText(isDark)
+                                  : AppTheme.hairline(isDark),
+                              width: pStatus == PaymentStatus.pending ? 2 : 1,
+                            ),
+                          ),
+                          child: const Text('Pending Invoice'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  AppleButton(
+                    label:
+                        'Record Transaction (₱${currentPackage.price.toStringAsFixed(0)})',
+                    isFullWidth: true,
+                    onPressed: () {
+                      final client = state.clients
+                          .firstWhere((c) => c.id == selectedClientId);
+                      state.recordPayment(PaymentRecord(
+                        id: 'pay_${DateTime.now().millisecondsSinceEpoch}',
+                        clientId: client.id,
+                        clientName: client.name,
+                        packageId: currentPackage.id,
+                        packageTitle: currentPackage.title,
+                        amount: currentPackage.price,
+                        status: pStatus,
+                        date: DateTime.now(),
+                      ));
+                      Navigator.pop(ctx);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  static Widget _buildInputField(BuildContext context, String label,
+      TextEditingController ctrl, IconData icon,
+      {bool obscureText = false}) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return TextField(
+      controller: ctrl,
+      obscureText: obscureText,
+      style:
+          TextStyle(fontSize: 14, color: isDark ? Colors.white : Colors.black),
+      decoration: InputDecoration(
+        labelText: label,
+        prefixIcon: Icon(icon, size: 18),
+        filled: true,
+        fillColor: isDark ? const Color(0xFF1C1C1E) : const Color(0xFFF2F2F7),
+        border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide.none),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Section Title
+          Text(
+            'GYM EXECUTIVE OVERVIEW',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.2,
+                ),
+          ),
+          const SizedBox(height: 12),
+
+          // Primary Financial Highlights Card
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1C1C1E) : Colors.black,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: isDark ? const Color(0xFF2C2C2E) : Colors.transparent,
+                width: 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'TOTAL RECORDED REVENUE',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.2,
+                          color: Colors.white.withValues(alpha: 0.7),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? AppColors.darkGroupedBackground
+                            : AppColors.lightGroupedBackground,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        'LIVE RECORD',
+                        style: TextStyle(
+                          color: isDark ? Colors.white : Colors.black,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  '₱${state.totalRecordedRevenue.toStringAsFixed(0)}',
+                  style: TextStyle(
+                    fontSize: 36,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -1.5,
+                    color: Colors.white,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Divider(color: Colors.white.withValues(alpha: 0.15), height: 1),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Gym Net Share',
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.white.withValues(alpha: 0.6)),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '₱${state.gymRevenueShare.toStringAsFixed(0)}',
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Coach Commissions',
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.white.withValues(alpha: 0.6)),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '₱${state.totalCoachCommissions.toStringAsFixed(0)}',
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Pending Invoices',
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.white.withValues(alpha: 0.6)),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '₱${state.pendingPayments.toStringAsFixed(0)}',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: state.pendingPayments > 0
+                                  ? AppTheme.secondaryText(isDark)
+                                  : Colors.white,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Operational 2x2 Grid Metrics
+          Row(
+            children: [
+              Expanded(
+                child: _buildMetricTile(
+                  context: context,
+                  label: 'TOTAL COACHES',
+                  value: '${state.totalCoaches}',
+                  subvalue:
+                      '${state.activeCoachesCount} active · ${state.archivedCoachesCount} archived',
+                  icon: Icons.badge_outlined,
+                  onTap: onNavigateToCoaches,
+                  isDark: isDark,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildMetricTile(
+                  context: context,
+                  label: 'TOTAL CLIENTS',
+                  value: '${state.totalClients}',
+                  subvalue: '${state.activeClientsCount} active memberships',
+                  icon: Icons.people_outline,
+                  onTap: onNavigateToClients,
+                  isDark: isDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _buildMetricTile(
+                  context: context,
+                  label: 'SESSIONS COMPLETED',
+                  value: '${state.completedSessionsCount}',
+                  subvalue:
+                      'Out of ${state.totalCoachingSessionsCount} scheduled',
+                  icon: Icons.check_circle_outline,
+                  onTap: onNavigateToFinance,
+                  isDark: isDark,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildMetricTile(
+                  context: context,
+                  label: 'REMAINING SESSIONS',
+                  value: '${state.totalRemainingClientSessions}',
+                  subvalue: '${state.lowSessionClientsCount} renewals due',
+                  icon: Icons.timelapse_outlined,
+                  onTap: onNavigateToClients,
+                  valueColor: state.lowSessionClientsCount > 0
+                      ? (isDark ? Colors.white : Colors.black)
+                      : null,
+                  isDark: isDark,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 24),
+
+          // Quick Management Actions
+          Text(
+            'EXECUTIVE ACTIONS',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.2,
+                ),
+          ),
+          const SizedBox(height: 10),
+
+          InsetGroupedCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                InsetGroupedListTile(
+                  title: 'Add New Fitness Coach',
+                  subtitle: 'Register trainer, specialty and commission rate',
+                  leading:
+                      const Icon(Icons.person_add_alt_1_outlined, size: 22),
+                  onTap: () => _showAddCoachSheet(context),
+                  showDivider: true,
+                ),
+                InsetGroupedListTile(
+                  title: 'Record Package Sale',
+                  subtitle: 'Credit client sessions and record gym revenue',
+                  leading: const Icon(Icons.receipt_long_outlined, size: 22),
+                  onTap: () => _showRecordPaymentSheet(context),
+                  showDivider: true,
+                ),
+                InsetGroupedListTile(
+                  title: 'Approve Pending Commissions',
+                  subtitle: 'Instant authorization for all verified sessions',
+                  leading: const Icon(Icons.done_all_rounded, size: 22),
+                  onTap: () {
+                    HapticFeedback.mediumImpact();
+                    state.approveAllPendingCommissions();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('All pending coach commissions approved'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                  showDivider: false,
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          // Low Sessions Renewal Warning Section if any
+          if (state.lowSessionClients.isNotEmpty) ...[
+            Text(
+              'CLIENTS NEEDING RENEWAL',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                  ),
+            ),
+            const SizedBox(height: 10),
+            InsetGroupedCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                children: state.lowSessionClients.map((client) {
+                  final coach = state.coaches.firstWhere(
+                      (c) => c.id == client.coachId,
+                      orElse: () => state.coaches.first);
+                  return ListTile(
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    leading: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? AppColors.darkGroupedBackground
+                            : AppColors.lightGroupedBackground,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Center(
+                        child: Icon(
+                          Icons.priority_high_rounded,
+                          color: AppTheme.secondaryText(isDark),
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      client.name,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 15),
+                    ),
+                    subtitle: Text(
+                      'Coach: ${coach.name} · ${client.remainingSessions} sessions left',
+                      style: TextStyle(
+                          fontSize: 12, color: AppTheme.secondaryText(isDark)),
+                    ),
+                    trailing: AppleButton(
+                      label: 'Renew',
+                      isOutlined: true,
+                      onPressed: () => _showRecordPaymentSheet(context),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 24),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetricTile({
+    required BuildContext context,
+    required String label,
+    required String value,
+    required String subvalue,
+    required IconData icon,
+    required VoidCallback onTap,
+    required bool isDark,
+    Color? valueColor,
+  }) {
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: isDark ? AppTheme.darkCard : AppTheme.lightCard,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppTheme.hairline(isDark)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                      color: AppTheme.secondaryText(isDark),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(icon, size: 16, color: AppTheme.secondaryText(isDark)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+                color: valueColor ?? (isDark ? Colors.white : Colors.black),
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subvalue,
+              style: TextStyle(
+                fontSize: 11,
+                color: AppTheme.secondaryText(isDark),
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

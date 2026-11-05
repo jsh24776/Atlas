@@ -1,0 +1,422 @@
+enum UserRole { admin, coach }
+
+enum SessionStatus { pending, inProgress, completed, cancelled }
+
+enum WorkoutType { push, pull, legs, upper, lower, fullBody, cardio, rest }
+
+enum CommissionType { percentage, fixedPerSession }
+
+enum PaymentStatus { paid, pending, partial, refunded }
+
+enum CommissionStatus { pending, approved, paid }
+
+class Exercise {
+  final String id;
+  final String name;
+  final String muscleGroup;
+  final int targetSets;
+  final String targetReps;
+  final double targetWeightKg;
+  final int restSeconds; // Default 120s (2:00)
+  int completedSets;
+
+  Exercise({
+    required this.id,
+    required this.name,
+    required this.muscleGroup,
+    this.targetSets = 3,
+    this.targetReps = '8-12',
+    this.targetWeightKg = 80.0,
+    this.restSeconds = 120,
+    this.completedSets = 0,
+  });
+
+  Exercise copyWith({
+    String? id,
+    String? name,
+    String? muscleGroup,
+    int? targetSets,
+    String? targetReps,
+    double? targetWeightKg,
+    int? restSeconds,
+    int? completedSets,
+  }) {
+    return Exercise(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      muscleGroup: muscleGroup ?? this.muscleGroup,
+      targetSets: targetSets ?? this.targetSets,
+      targetReps: targetReps ?? this.targetReps,
+      targetWeightKg: targetWeightKg ?? this.targetWeightKg,
+      restSeconds: restSeconds ?? this.restSeconds,
+      completedSets: completedSets ?? this.completedSets,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'name': name,
+        'muscleGroup': muscleGroup,
+        'targetSets': targetSets,
+        'targetReps': targetReps,
+        'targetWeightKg': targetWeightKg,
+        'restSeconds': restSeconds,
+        'completedSets': completedSets,
+      };
+
+  factory Exercise.fromJson(Map<String, dynamic> json) => Exercise(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        muscleGroup: json['muscleGroup'] as String,
+        targetSets: json['targetSets'] as int? ?? 3,
+        targetReps: json['targetReps'] as String? ?? '8-12',
+        targetWeightKg: (json['targetWeightKg'] as num?)?.toDouble() ?? 80,
+        restSeconds: json['restSeconds'] as int? ?? 120,
+        completedSets: json['completedSets'] as int? ?? 0,
+      );
+}
+
+class WeightLog {
+  final DateTime date;
+  final double weightKg;
+
+  const WeightLog({required this.date, required this.weightKg});
+
+  Map<String, Object?> toJson() => {
+        'date': date.toIso8601String(),
+        'weightKg': weightKg,
+      };
+
+  factory WeightLog.fromJson(Map<String, dynamic> json) => WeightLog(
+        date: DateTime.parse(json['date'] as String),
+        weightKg: (json['weightKg'] as num).toDouble(),
+      );
+}
+
+class Coach {
+  final String id;
+  final String name;
+  final String email;
+  final String phone;
+  final String specialty;
+  final String? avatarUrl;
+  final bool isActive;
+  final CommissionType commissionType;
+  final double commissionRate; // e.g. 0.40 for 40% or 500.0 for ₱500/session
+  final DateTime joinedDate;
+  final List<String> certifications;
+
+  Coach({
+    required this.id,
+    required this.name,
+    required this.email,
+    required this.phone,
+    required this.specialty,
+    this.avatarUrl,
+    this.isActive = true,
+    this.commissionType = CommissionType.percentage,
+    this.commissionRate = 0.40,
+    required this.joinedDate,
+    this.certifications = const ['NSCA-CSCS', 'CPR/AED'],
+  });
+
+  Coach copyWith({
+    String? id,
+    String? name,
+    String? email,
+    String? phone,
+    String? specialty,
+    String? avatarUrl,
+    bool clearAvatarUrl = false,
+    bool? isActive,
+    CommissionType? commissionType,
+    double? commissionRate,
+    DateTime? joinedDate,
+    List<String>? certifications,
+  }) {
+    return Coach(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      email: email ?? this.email,
+      phone: phone ?? this.phone,
+      specialty: specialty ?? this.specialty,
+      avatarUrl: clearAvatarUrl ? null : avatarUrl ?? this.avatarUrl,
+      isActive: isActive ?? this.isActive,
+      commissionType: commissionType ?? this.commissionType,
+      commissionRate: commissionRate ?? this.commissionRate,
+      joinedDate: joinedDate ?? this.joinedDate,
+      certifications: certifications ?? this.certifications,
+    );
+  }
+}
+
+class SessionPackage {
+  final String id;
+  final String title;
+  final int totalSessions;
+  final double price;
+  final bool isActive;
+  final String description;
+
+  const SessionPackage({
+    required this.id,
+    required this.title,
+    required this.totalSessions,
+    required this.price,
+    this.isActive = true,
+    required this.description,
+  });
+
+  double get pricePerSession => totalSessions > 0 ? price / totalSessions : 0.0;
+}
+
+class PaymentRecord {
+  final String id;
+  final String clientId;
+  final String clientName;
+  final String packageId;
+  final String packageTitle;
+  final double amount;
+  PaymentStatus status;
+  final DateTime date;
+  final String paymentMethod; // e.g., "Credit Card", "Bank Wire", "Cash"
+
+  PaymentRecord({
+    required this.id,
+    required this.clientId,
+    required this.clientName,
+    required this.packageId,
+    required this.packageTitle,
+    required this.amount,
+    required this.status,
+    required this.date,
+    this.paymentMethod = 'Credit Card',
+  });
+}
+
+class CommissionRecord {
+  final String id;
+  final String coachId;
+  final String coachName;
+  final String sessionId;
+  final String clientName;
+  final double sessionRevenue;
+  final double commissionAmount;
+  CommissionStatus status;
+  final DateTime createdAt;
+  DateTime? paidAt;
+
+  CommissionRecord({
+    required this.id,
+    required this.coachId,
+    required this.coachName,
+    required this.sessionId,
+    required this.clientName,
+    required this.sessionRevenue,
+    required this.commissionAmount,
+    this.status = CommissionStatus.pending,
+    required this.createdAt,
+    this.paidAt,
+  });
+}
+
+class Client {
+  final String id;
+  final String name;
+  final int age;
+  final double weightKg;
+  final String level; // Beginner, Intermediate, Advanced, Elite
+  final String goal;
+  final String phone;
+  final String email;
+  final WorkoutType currentWorkoutType;
+  final List<WeightLog> weightHistory;
+  final List<String> pastWorkouts;
+  final List<Exercise> assignedExercises;
+  final String? restrictions;
+  final String coachId;
+  final String packageId;
+  final bool isActive;
+  final int totalSessionsPurchased;
+  int remainingSessions;
+  int completedSessionsCount;
+  PaymentStatus paymentStatus;
+
+  Client({
+    required this.id,
+    required this.name,
+    required this.age,
+    required this.weightKg,
+    required this.level,
+    required this.goal,
+    required this.phone,
+    required this.email,
+    required this.currentWorkoutType,
+    required this.weightHistory,
+    required this.pastWorkouts,
+    required this.assignedExercises,
+    this.restrictions,
+    this.coachId = 'coach_alex',
+    this.packageId = 'pkg_10',
+    this.isActive = true,
+    this.totalSessionsPurchased = 10,
+    this.remainingSessions = 6,
+    this.completedSessionsCount = 4,
+    this.paymentStatus = PaymentStatus.paid,
+  });
+
+  bool get isLowOnSessions => remainingSessions <= 2;
+
+  Client copyWith({
+    String? id,
+    String? name,
+    int? age,
+    double? weightKg,
+    String? level,
+    String? goal,
+    String? phone,
+    String? email,
+    WorkoutType? currentWorkoutType,
+    List<WeightLog>? weightHistory,
+    List<String>? pastWorkouts,
+    List<Exercise>? assignedExercises,
+    String? restrictions,
+    String? coachId,
+    String? packageId,
+    bool? isActive,
+    int? totalSessionsPurchased,
+    int? remainingSessions,
+    int? completedSessionsCount,
+    PaymentStatus? paymentStatus,
+  }) {
+    return Client(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      age: age ?? this.age,
+      weightKg: weightKg ?? this.weightKg,
+      level: level ?? this.level,
+      goal: goal ?? this.goal,
+      phone: phone ?? this.phone,
+      email: email ?? this.email,
+      currentWorkoutType: currentWorkoutType ?? this.currentWorkoutType,
+      weightHistory: weightHistory ?? this.weightHistory,
+      pastWorkouts: pastWorkouts ?? this.pastWorkouts,
+      assignedExercises: assignedExercises ?? this.assignedExercises,
+      restrictions: restrictions ?? this.restrictions,
+      coachId: coachId ?? this.coachId,
+      packageId: packageId ?? this.packageId,
+      isActive: isActive ?? this.isActive,
+      totalSessionsPurchased:
+          totalSessionsPurchased ?? this.totalSessionsPurchased,
+      remainingSessions: remainingSessions ?? this.remainingSessions,
+      completedSessionsCount:
+          completedSessionsCount ?? this.completedSessionsCount,
+      paymentStatus: paymentStatus ?? this.paymentStatus,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'name': name,
+        'age': age,
+        'weightKg': weightKg,
+        'level': level,
+        'goal': goal,
+        'phone': phone,
+        'email': email,
+        'currentWorkoutType': currentWorkoutType.name,
+        'weightHistory': weightHistory.map((item) => item.toJson()).toList(),
+        'pastWorkouts': pastWorkouts,
+        'assignedExercises':
+            assignedExercises.map((item) => item.toJson()).toList(),
+        'restrictions': restrictions,
+        'coachId': coachId,
+        'packageId': packageId,
+        'isActive': isActive,
+        'totalSessionsPurchased': totalSessionsPurchased,
+        'remainingSessions': remainingSessions,
+        'completedSessionsCount': completedSessionsCount,
+        'paymentStatus': paymentStatus.name,
+      };
+
+  factory Client.fromJson(Map<String, dynamic> json) => Client(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        age: json['age'] as int,
+        weightKg: (json['weightKg'] as num).toDouble(),
+        level: json['level'] as String,
+        goal: json['goal'] as String,
+        phone: json['phone'] as String,
+        email: json['email'] as String,
+        currentWorkoutType: WorkoutType.values.byName(
+          json['currentWorkoutType'] as String,
+        ),
+        weightHistory: (json['weightHistory'] as List<dynamic>)
+            .map((item) => WeightLog.fromJson(item as Map<String, dynamic>))
+            .toList(),
+        pastWorkouts: (json['pastWorkouts'] as List<dynamic>).cast<String>(),
+        assignedExercises: (json['assignedExercises'] as List<dynamic>)
+            .map((item) => Exercise.fromJson(item as Map<String, dynamic>))
+            .toList(),
+        restrictions: json['restrictions'] as String?,
+        coachId: json['coachId'] as String? ?? 'coach_alex',
+        packageId: json['packageId'] as String? ?? 'pkg_10',
+        isActive: json['isActive'] as bool? ?? true,
+        totalSessionsPurchased: json['totalSessionsPurchased'] as int? ?? 10,
+        remainingSessions: json['remainingSessions'] as int? ?? 6,
+        completedSessionsCount: json['completedSessionsCount'] as int? ?? 4,
+        paymentStatus: PaymentStatus.values.byName(
+          json['paymentStatus'] as String? ?? 'paid',
+        ),
+      );
+}
+
+class CoachingSession {
+  final String id;
+  final String clientId;
+  final String clientName;
+  final String coachId;
+  final WorkoutType workoutType;
+  final DateTime date;
+  final String startTime; // "07:00"
+  final int durationMinutes;
+  SessionStatus status;
+  final String location;
+  final String? notes;
+  final double sessionValue;
+
+  CoachingSession({
+    required this.id,
+    required this.clientId,
+    required this.clientName,
+    this.coachId = 'coach_alex',
+    required this.workoutType,
+    required this.date,
+    required this.startTime,
+    required this.durationMinutes,
+    this.status = SessionStatus.pending,
+    this.location = 'Bay 1',
+    this.notes,
+    this.sessionValue = 85.0,
+  });
+}
+
+class WorkoutTemplate {
+  final String id;
+  final String title;
+  final String description;
+  final WorkoutType focus;
+  final int durationMinutes;
+  final String difficulty; // Beginner, Intermediate, Advanced, Elite
+  final List<Exercise> exercises;
+
+  WorkoutTemplate({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.focus,
+    required this.durationMinutes,
+    required this.difficulty,
+    required this.exercises,
+  });
+}

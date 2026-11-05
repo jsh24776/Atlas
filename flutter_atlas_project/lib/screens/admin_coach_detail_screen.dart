@@ -1,0 +1,398 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../models/atlas_models.dart';
+import '../state/atlas_state.dart';
+import '../theme/app_theme.dart';
+import '../widgets/apple_button.dart';
+import '../widgets/coach_avatar_image.dart';
+import '../widgets/inset_grouped_list.dart';
+
+class AdminCoachDetailScreen extends StatefulWidget {
+  final Coach coach;
+  final AtlasState state;
+
+  const AdminCoachDetailScreen(
+      {super.key, required this.coach, required this.state});
+
+  @override
+  State<AdminCoachDetailScreen> createState() => _AdminCoachDetailScreenState();
+}
+
+class _AdminCoachDetailScreenState extends State<AdminCoachDetailScreen> {
+  void _showReassignClientSheet(Client client) {
+    HapticFeedback.mediumImpact();
+    final activeCoaches = widget.state.coaches
+        .where((coach) => coach.isActive && coach.id != widget.coach.id)
+        .toList();
+    if (activeCoaches.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No other active coach is available.')),
+      );
+      return;
+    }
+    String newCoachId = activeCoaches.first.id;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          return Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: isDark ? AppTheme.darkCard : AppTheme.lightCard,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color:
+                          AppTheme.secondaryText(isDark).withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'REASSIGN ${client.name.toUpperCase()}',
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Select new primary coach:',
+                  style: TextStyle(
+                      fontSize: 13, color: AppTheme.secondaryText(isDark)),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: newCoachId,
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: isDark
+                        ? const Color(0xFF1C1C1E)
+                        : const Color(0xFFF2F2F7),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none),
+                  ),
+                  items: activeCoaches
+                      .map((c) =>
+                          DropdownMenuItem(value: c.id, child: Text(c.name)))
+                      .toList(),
+                  onChanged: (val) => setSheetState(() => newCoachId = val!),
+                ),
+                const SizedBox(height: 20),
+                AppleButton(
+                  label: 'Confirm Reassignment',
+                  isFullWidth: true,
+                  onPressed: () async {
+                    try {
+                      await widget.state.reassignClient(
+                        client.id,
+                        newCoachId,
+                      );
+                    } on Exception catch (error) {
+                      if (!ctx.mounted) return;
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        SnackBar(
+                          content: Text('Could not reassign client: $error'),
+                        ),
+                      );
+                      return;
+                    }
+                    if (!ctx.mounted) return;
+                    Navigator.pop(ctx);
+                    setState(() {});
+                  },
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final coach = widget.state.coaches
+        .firstWhere((c) => c.id == widget.coach.id, orElse: () => widget.coach);
+    final assignedClients = widget.state.clients
+        .where((c) => c.isActive && c.coachId == coach.id)
+        .toList();
+    final coachCommissions =
+        widget.state.commissions.where((c) => c.coachId == coach.id).toList();
+    final totalEarned =
+        coachCommissions.fold(0.0, (sum, c) => sum + c.commissionAmount);
+    final pendingPayout = coachCommissions
+        .where((c) => c.status == CommissionStatus.pending)
+        .fold(0.0, (sum, c) => sum + c.commissionAmount);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(coach.name),
+        actions: [
+          IconButton(
+            icon: Icon(coach.isActive
+                ? Icons.archive_outlined
+                : Icons.unarchive_outlined),
+            tooltip: coach.isActive ? 'Archive Coach' : 'Restore Coach',
+            onPressed: () async {
+              try {
+                await widget.state.toggleCoachActive(coach.id);
+              } on StateError catch (error) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Could not update coach status: $error'),
+                  ),
+                );
+                return;
+              } on Exception catch (error) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Could not update coach status: $error'),
+                  ),
+                );
+                return;
+              }
+              if (!context.mounted) return;
+              setState(() {});
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                      coach.isActive ? 'Coach archived' : 'Coach restored'),
+                  duration: const Duration(seconds: 1),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Coach Profile Card
+            InsetGroupedCard(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                children: [
+                  CircleAvatar(
+                    radius: 36,
+                    backgroundColor: isDark
+                        ? const Color(0xFF2C2C2E)
+                        : const Color(0xFFE5E5EA),
+                    backgroundImage: coachAvatarImageProvider(coach.avatarUrl),
+                    child: coach.avatarUrl == null
+                        ? Text(coach.name.substring(0, 1),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 24))
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    coach.name,
+                    style: const TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    coach.specialty,
+                    style: TextStyle(
+                        fontSize: 13, color: AppTheme.secondaryText(isDark)),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: coach.certifications.map((cert) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF2C2C2E)
+                              : const Color(0xFFF2F2F7),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          cert,
+                          style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.secondaryText(isDark)),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  Divider(height: 1, color: AppTheme.hairline(isDark)),
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _buildMetric('Total Earned',
+                          '₱${totalEarned.toStringAsFixed(0)}', isDark),
+                      _buildMetric(
+                        'Pending Payout',
+                        '₱${pendingPayout.toStringAsFixed(0)}',
+                        isDark,
+                        color: AppTheme.secondaryText(isDark),
+                      ),
+                      _buildMetric(
+                        'Rate',
+                        coach.commissionType == CommissionType.percentage
+                            ? '${(coach.commissionRate * 100).toStringAsFixed(0)}%'
+                            : '₱${coach.commissionRate.toStringAsFixed(0)}',
+                        isDark,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            // Assigned Clients
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'ASSIGNED CLIENT ROSTER (${assignedClients.length})',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
+                      ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+
+            if (assignedClients.isEmpty)
+              InsetGroupedCard(
+                padding: const EdgeInsets.all(24),
+                child: Center(
+                  child: Text(
+                    'No clients currently assigned to this coach.',
+                    style: TextStyle(
+                        color: AppTheme.secondaryText(isDark), fontSize: 13),
+                  ),
+                ),
+              )
+            else
+              InsetGroupedCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: assignedClients.map((client) {
+                    return InsetGroupedListTile(
+                      title: client.name,
+                      subtitle:
+                          '${client.remainingSessions} sessions left · Goal: ${client.goal}',
+                      trailing: TextButton(
+                        onPressed: () => _showReassignClientSheet(client),
+                        child: const Text('Reassign',
+                            style: TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
+                      showDivider: client != assignedClients.last,
+                    );
+                  }).toList(),
+                ),
+              ),
+
+            const SizedBox(height: 20),
+
+            // Recent Sessions Commission Log
+            Text(
+              'COMMISSION LOG',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                  ),
+            ),
+            const SizedBox(height: 10),
+
+            if (coachCommissions.isEmpty)
+              InsetGroupedCard(
+                padding: const EdgeInsets.all(24),
+                child: Center(
+                  child: Text(
+                    'No commission records for this coach yet.',
+                    style: TextStyle(
+                        color: AppTheme.secondaryText(isDark), fontSize: 13),
+                  ),
+                ),
+              )
+            else
+              InsetGroupedCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: coachCommissions.map((comm) {
+                    final statusColor = comm.status == CommissionStatus.paid
+                        ? (isDark ? Colors.white : Colors.black)
+                        : AppTheme.secondaryText(isDark);
+
+                    return InsetGroupedListTile(
+                      title: comm.clientName,
+                      subtitle:
+                          'Session: ₱${comm.sessionRevenue.toStringAsFixed(0)} · Commission: ₱${comm.commissionAmount.toStringAsFixed(0)}',
+                      trailing: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: statusColor.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          comm.status.name.toUpperCase(),
+                          style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: statusColor),
+                        ),
+                      ),
+                      showDivider: comm != coachCommissions.last,
+                    );
+                  }).toList(),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMetric(String label, String value, bool isDark, {Color? color}) {
+    return Column(
+      children: [
+        Text(label,
+            style:
+                TextStyle(fontSize: 11, color: AppTheme.secondaryText(isDark))),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: color ?? (isDark ? Colors.white : Colors.black),
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
+}

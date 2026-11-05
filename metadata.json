@@ -1,0 +1,6 @@
+{
+  "name": "ATLAS — Premium Fitness Coaching",
+  "description": "High-fidelity Flutter mobile UI/UX design reference and interactive prototype for ATLAS, a professional monochrome fitness coaching and client management application.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
