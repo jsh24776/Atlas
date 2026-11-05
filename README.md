@@ -1,20 +1,22 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# ATLAS - Gym & Performance Mobile App
 
-# Run and deploy your AI Studio app
+A gym management and fitness coaching mobile application built with Flutter.
 
-This contains everything you need to run your app locally.
+## Getting Started
 
-View your app in AI Studio: https://ai.studio/apps/6ad092eb-c5ef-4e1c-afa5-1592dee05177
+### Prerequisites
+- [Flutter SDK](https://flutter.dev/docs/get-started/install) (>= 3.0.0)
+- Android Studio / Android SDK (for Android phone or emulator)
 
-## Run Locally
+### Run the App
+```bash
+cd flutter_atlas_project
+flutter pub get
+flutter run
+```
 
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+### Run Tests
+```bash
+cd flutter_atlas_project
+flutter test
+```
