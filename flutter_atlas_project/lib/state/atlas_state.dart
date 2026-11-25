@@ -3,6 +3,7 @@ import '../data/client_roster_repository.dart';
 import '../data/mock_registration_repository.dart';
 import '../data/password_hasher.dart';
 import '../data/subscription_plan.dart';
+import '../data/training_repository.dart';
 import '../models/atlas_models.dart';
 import '../models/gym_account.dart';
 import '../models/subscription_payment.dart';
@@ -55,6 +56,7 @@ class AtlasState extends ChangeNotifier {
       MockRegistrationRepository();
   final ClientRosterRepository _clientRosterRepository =
       ClientRosterRepository();
+  final TrainingRepository _trainingRepository = TrainingRepository();
   List<GymRecord> registeredGyms = [];
   List<AtlasAccount> registeredAccounts = [];
   List<SubscriptionPaymentRecord> subscriptionPayments = [];
@@ -294,517 +296,28 @@ class AtlasState extends ChangeNotifier {
   ];
 
   // Clients Database
-  final List<Client> clients = [
-    Client(
-      id: 'c1',
-      name: 'Marcus Vance',
-      age: 32,
-      weightKg: 86.2,
-      level: 'Advanced',
-      goal: 'Sub-max Deadlift Peak & Powerlifting Total',
-      phone: '+1 (415) 332-9011',
-      email: 'marcus.v@techcorp.io',
-      currentWorkoutType: WorkoutType.push,
-      restrictions:
-          'Prior L5-S1 sensitivity. Strict neutral spine under axial loading.',
-      coachId: 'coach_alex',
-      packageId: 'pkg_10',
-      totalSessionsPurchased: 10,
-      remainingSessions: 5,
-      completedSessionsCount: 5,
-      paymentStatus: PaymentStatus.paid,
-      weightHistory: [
-        WeightLog(
-            date: DateTime.now().subtract(const Duration(days: 30)),
-            weightKg: 88.5),
-        WeightLog(
-            date: DateTime.now().subtract(const Duration(days: 20)),
-            weightKg: 87.8),
-        WeightLog(
-            date: DateTime.now().subtract(const Duration(days: 10)),
-            weightKg: 87.0),
-        WeightLog(date: DateTime.now(), weightKg: 86.2),
-      ],
-      pastWorkouts: [
-        'Push Heavy: Bench 100kg 3x8, Incline DB 34kg 3x10',
-        'Leg Day: Squat 140kg 5x5, RDL 110kg 3x8',
-        'Pull Volume: Deadlift 165kg 4x5, Rows 70kg 4x10',
-      ],
-      assignedExercises: [
-        Exercise(
-            id: 'e1',
-            name: 'Barbell Bench Press',
-            muscleGroup: 'Chest',
-            targetSets: 4,
-            targetReps: '6-8',
-            targetWeightKg: 95.0,
-            restSeconds: 120),
-        Exercise(
-            id: 'e2',
-            name: 'Incline Dumbbell Press',
-            muscleGroup: 'Upper Chest',
-            targetSets: 3,
-            targetReps: '8-10',
-            targetWeightKg: 34.0,
-            restSeconds: 120),
-        Exercise(
-            id: 'e3',
-            name: 'Chest Dips',
-            muscleGroup: 'Triceps/Chest',
-            targetSets: 3,
-            targetReps: '12 reps',
-            targetWeightKg: 0.0,
-            restSeconds: 90),
-        Exercise(
-            id: 'e4',
-            name: 'Seated DB Shoulder Press',
-            muscleGroup: 'Shoulders',
-            targetSets: 3,
-            targetReps: '10 reps',
-            targetWeightKg: 26.0,
-            restSeconds: 120),
-        Exercise(
-            id: 'e5',
-            name: 'Dumbbell Lateral Raise',
-            muscleGroup: 'Lateral Delts',
-            targetSets: 3,
-            targetReps: '15 reps',
-            targetWeightKg: 12.0,
-            restSeconds: 60),
-        Exercise(
-            id: 'e6',
-            name: 'Triceps Rope Pushdown',
-            muscleGroup: 'Triceps',
-            targetSets: 3,
-            targetReps: '12 reps',
-            targetWeightKg: 28.0,
-            restSeconds: 60),
-      ],
-    ),
-    Client(
-      id: 'c2',
-      name: 'Elena Rostova',
-      age: 28,
-      weightKg: 62.5,
-      level: 'Elite',
-      goal: 'Olympic Weightlifting Snatch Transition',
-      phone: '+1 (415) 554-1882',
-      email: 'e.rostova@design.co',
-      currentWorkoutType: WorkoutType.pull,
-      restrictions:
-          'Right acromioclavicular sensitivity; thoracic warmup mandatory.',
-      coachId: 'coach_alex',
-      packageId: 'pkg_20',
-      totalSessionsPurchased: 20,
-      remainingSessions: 14,
-      completedSessionsCount: 6,
-      paymentStatus: PaymentStatus.paid,
-      weightHistory: [
-        WeightLog(
-            date: DateTime.now().subtract(const Duration(days: 30)),
-            weightKg: 63.4),
-        WeightLog(
-            date: DateTime.now().subtract(const Duration(days: 15)),
-            weightKg: 62.8),
-        WeightLog(date: DateTime.now(), weightKg: 62.5),
-      ],
-      pastWorkouts: [
-        'Snatch doubles at 58kg',
-        'Clean & Jerk technique',
-        'Front Squat 85kg 3x5'
-      ],
-      assignedExercises: [
-        Exercise(
-            id: 'e7',
-            name: 'Power Snatch',
-            muscleGroup: 'Back/Shoulders',
-            targetSets: 5,
-            targetReps: '2 reps',
-            targetWeightKg: 58.0,
-            restSeconds: 150),
-        Exercise(
-            id: 'e8',
-            name: 'Snatch High Pull',
-            muscleGroup: 'Upper Back',
-            targetSets: 4,
-            targetReps: '3 reps',
-            targetWeightKg: 68.0,
-            restSeconds: 120),
-        Exercise(
-            id: 'e9',
-            name: 'Pendlay Row',
-            muscleGroup: 'Lats',
-            targetSets: 4,
-            targetReps: '8 reps',
-            targetWeightKg: 52.0,
-            restSeconds: 90),
-      ],
-    ),
-    Client(
-      id: 'c3',
-      name: 'David Chen',
-      age: 35,
-      weightKg: 78.4,
-      level: 'Intermediate',
-      goal: 'Hypertrophy & Posterior Chain Reconstruction',
-      phone: '+1 (415) 887-2190',
-      email: 'david.chen@ventures.com',
-      currentWorkoutType: WorkoutType.legs,
-      restrictions: 'Tight hip flexors; dynamic mobility required pre-squat.',
-      coachId: 'coach_elena',
-      packageId: 'pkg_10',
-      totalSessionsPurchased: 10,
-      remainingSessions: 1, // LOW SESSION WARNING!
-      completedSessionsCount: 9,
-      paymentStatus: PaymentStatus.paid,
-      weightHistory: [
-        WeightLog(
-            date: DateTime.now().subtract(const Duration(days: 30)),
-            weightKg: 77.0),
-        WeightLog(
-            date: DateTime.now().subtract(const Duration(days: 15)),
-            weightKg: 77.8),
-        WeightLog(date: DateTime.now(), weightKg: 78.4),
-      ],
-      pastWorkouts: [
-        'Back Squat 110kg 4x8',
-        'Bulgarian Split Squats 24kg',
-        'Leg Press 200kg 3x12'
-      ],
-      assignedExercises: [
-        Exercise(
-            id: 'e10',
-            name: 'Safety Bar Squat',
-            muscleGroup: 'Quads/Glutes',
-            targetSets: 4,
-            targetReps: '8 reps',
-            targetWeightKg: 105.0,
-            restSeconds: 150),
-        Exercise(
-            id: 'e11',
-            name: 'Romanian Deadlift',
-            muscleGroup: 'Hamstrings',
-            targetSets: 4,
-            targetReps: '10 reps',
-            targetWeightKg: 90.0,
-            restSeconds: 120),
-        Exercise(
-            id: 'e12',
-            name: 'Walking DB Lunges',
-            muscleGroup: 'Legs',
-            targetSets: 3,
-            targetReps: '12 reps',
-            targetWeightKg: 22.0,
-            restSeconds: 90),
-      ],
-    ),
-    Client(
-      id: 'c4',
-      name: 'Sarah Jenkins',
-      age: 31,
-      weightKg: 59.8,
-      level: 'Intermediate',
-      goal: 'Aerobic Threshold & HYROX Simulation',
-      phone: '+1 (415) 762-3349',
-      email: 'sjenkins@studio.design',
-      currentWorkoutType: WorkoutType.cardio,
-      restrictions: null,
-      coachId: 'coach_alex',
-      packageId: 'pkg_5',
-      totalSessionsPurchased: 5,
-      remainingSessions: 0, // EXPIRED / RENEWAL DUE!
-      completedSessionsCount: 5,
-      paymentStatus: PaymentStatus.pending,
-      weightHistory: [
-        WeightLog(
-            date: DateTime.now().subtract(const Duration(days: 20)),
-            weightKg: 60.5),
-        WeightLog(date: DateTime.now(), weightKg: 59.8),
-      ],
-      pastWorkouts: [
-        'SkiErg 1000m intervals',
-        'Sled Push 8x20m',
-        'Burpee Broad Jumps'
-      ],
-      assignedExercises: [
-        Exercise(
-            id: 'e13',
-            name: 'SkiErg Intervals',
-            muscleGroup: 'Full Body',
-            targetSets: 5,
-            targetReps: '500m',
-            targetWeightKg: 0.0,
-            restSeconds: 60),
-        Exercise(
-            id: 'e14',
-            name: 'Sled Push',
-            muscleGroup: 'Legs/Engine',
-            targetSets: 6,
-            targetReps: '20m',
-            targetWeightKg: 120.0,
-            restSeconds: 90),
-        Exercise(
-            id: 'e15',
-            name: 'Kettlebell Swings',
-            muscleGroup: 'Posterior',
-            targetSets: 4,
-            targetReps: '20 reps',
-            targetWeightKg: 24.0,
-            restSeconds: 60),
-      ],
-    ),
-    Client(
-      id: 'c5',
-      name: 'Liam O’Connor',
-      age: 29,
-      weightKg: 91.0,
-      level: 'Advanced',
-      goal: 'Rugby Pre-Season Collision Conditioning',
-      phone: '+1 (415) 441-2099',
-      email: 'liam@athletics.ie',
-      currentWorkoutType: WorkoutType.fullBody,
-      restrictions:
-          'Shoulder stability band exercises prior to overhead presses.',
-      coachId: 'coach_marcus',
-      packageId: 'pkg_15',
-      totalSessionsPurchased: 15,
-      remainingSessions: 11,
-      completedSessionsCount: 4,
-      paymentStatus: PaymentStatus.paid,
-      weightHistory: [
-        WeightLog(
-            date: DateTime.now().subtract(const Duration(days: 14)),
-            weightKg: 91.5),
-        WeightLog(date: DateTime.now(), weightKg: 91.0),
-      ],
-      pastWorkouts: ['Trap Bar Deadlift 190kg 5x3', 'Sled Sprint 10x15m'],
-      assignedExercises: [
-        Exercise(
-            id: 'e16',
-            name: 'Trap Bar Deadlift',
-            muscleGroup: 'Legs/Back',
-            targetSets: 5,
-            targetReps: '3 reps',
-            targetWeightKg: 180.0,
-            restSeconds: 150),
-      ],
-    ),
-  ];
+  final List<Client> clients = [];
 
-  // Verified Workout Templates Database
-  final List<WorkoutTemplate> templates = [
-    WorkoutTemplate(
-      id: 't1',
-      title: 'Push Heavy Strength Focus',
-      description:
-          'Maximum motor unit recruitment across horizontal and vertical pressing angles.',
-      focus: WorkoutType.push,
-      durationMinutes: 55,
-      difficulty: 'Advanced',
-      exercises: [
-        Exercise(
-            id: 'te1',
-            name: 'Barbell Bench Press',
-            muscleGroup: 'Chest',
-            targetSets: 4,
-            targetReps: '6-8',
-            targetWeightKg: 95.0,
-            restSeconds: 120),
-        Exercise(
-            id: 'te2',
-            name: 'Incline Dumbbell Press',
-            muscleGroup: 'Upper Chest',
-            targetSets: 3,
-            targetReps: '8-10',
-            targetWeightKg: 34.0,
-            restSeconds: 120),
-        Exercise(
-            id: 'te3',
-            name: 'Chest Dips',
-            muscleGroup: 'Triceps/Chest',
-            targetSets: 3,
-            targetReps: '12 reps',
-            targetWeightKg: 0.0,
-            restSeconds: 90),
-        Exercise(
-            id: 'te4',
-            name: 'Dumbbell Lateral Raise',
-            muscleGroup: 'Lateral Delts',
-            targetSets: 3,
-            targetReps: '15 reps',
-            targetWeightKg: 12.0,
-            restSeconds: 60),
-      ],
-    ),
-    WorkoutTemplate(
-      id: 't2',
-      title: 'Olympic Snatch Technique',
-      description:
-          'Bar trajectory acceleration, triple extension and fast turnover under the load.',
-      focus: WorkoutType.pull,
-      durationMinutes: 60,
-      difficulty: 'Elite',
-      exercises: [
-        Exercise(
-            id: 'te5',
-            name: 'Power Snatch',
-            muscleGroup: 'Back/Shoulders',
-            targetSets: 5,
-            targetReps: '2 reps',
-            targetWeightKg: 58.0,
-            restSeconds: 150),
-        Exercise(
-            id: 'te6',
-            name: 'Snatch High Pull',
-            muscleGroup: 'Upper Back',
-            targetSets: 4,
-            targetReps: '3 reps',
-            targetWeightKg: 68.0,
-            restSeconds: 120),
-        Exercise(
-            id: 'te7',
-            name: 'Overhead Squat',
-            muscleGroup: 'Legs/Core',
-            targetSets: 4,
-            targetReps: '3 reps',
-            targetWeightKg: 60.0,
-            restSeconds: 120),
-        Exercise(
-            id: 'te8',
-            name: 'Pendlay Row',
-            muscleGroup: 'Lats',
-            targetSets: 4,
-            targetReps: '8 reps',
-            targetWeightKg: 52.0,
-            restSeconds: 90),
-      ],
-    ),
-    WorkoutTemplate(
-      id: 't3',
-      title: 'Posterior Chain & Deadlift Peak',
-      description:
-          'Axial loading protocol focusing on hamstring stiffness and lat tension.',
-      focus: WorkoutType.pull,
-      durationMinutes: 65,
-      difficulty: 'Advanced',
-      exercises: [
-        Exercise(
-            id: 'te9',
-            name: 'Conventional Deadlift',
-            muscleGroup: 'Posterior',
-            targetSets: 4,
-            targetReps: '5 reps',
-            targetWeightKg: 165.0,
-            restSeconds: 180),
-        Exercise(
-            id: 'te10',
-            name: 'Romanian Deadlift',
-            muscleGroup: 'Hamstrings',
-            targetSets: 3,
-            targetReps: '8 reps',
-            targetWeightKg: 110.0,
-            restSeconds: 120),
-        Exercise(
-            id: 'te11',
-            name: 'Chest-Supported Row',
-            muscleGroup: 'Upper Back',
-            targetSets: 4,
-            targetReps: '10 reps',
-            targetWeightKg: 40.0,
-            restSeconds: 90),
-      ],
-    ),
-    WorkoutTemplate(
-      id: 't4',
-      title: 'Leg Day Hypertrophy & Stability',
-      description:
-          'High-volume quad and glute hypertrophy with bilateral and unilateral variations.',
-      focus: WorkoutType.legs,
-      durationMinutes: 50,
-      difficulty: 'Intermediate',
-      exercises: [
-        Exercise(
-            id: 'te12',
-            name: 'Barbell Back Squat',
-            muscleGroup: 'Quads/Glutes',
-            targetSets: 4,
-            targetReps: '8 reps',
-            targetWeightKg: 110.0,
-            restSeconds: 150),
-        Exercise(
-            id: 'te13',
-            name: 'Bulgarian Split Squat',
-            muscleGroup: 'Quads/Glutes',
-            targetSets: 3,
-            targetReps: '10 reps',
-            targetWeightKg: 24.0,
-            restSeconds: 90),
-        Exercise(
-            id: 'te14',
-            name: 'Leg Extension',
-            muscleGroup: 'Quads',
-            targetSets: 3,
-            targetReps: '15 reps',
-            targetWeightKg: 60.0,
-            restSeconds: 60),
-        Exercise(
-            id: 'te15',
-            name: 'Standing Calf Raise',
-            muscleGroup: 'Calves',
-            targetSets: 4,
-            targetReps: '15 reps',
-            targetWeightKg: 80.0,
-            restSeconds: 60),
-      ],
-    ),
-    WorkoutTemplate(
-      id: 't5',
-      title: 'Upper Body Hypertrophy Engine',
-      description:
-          'Antagonist superset protocol emphasizing upper chest and mid-back density.',
-      focus: WorkoutType.upper,
-      durationMinutes: 50,
-      difficulty: 'Intermediate',
-      exercises: [
-        Exercise(
-            id: 'te16',
-            name: 'Incline Dumbbell Press',
-            muscleGroup: 'Upper Chest',
-            targetSets: 4,
-            targetReps: '10 reps',
-            targetWeightKg: 32.0,
-            restSeconds: 90),
-        Exercise(
-            id: 'te17',
-            name: 'Weighted Neutral Pull-Ups',
-            muscleGroup: 'Lats',
-            targetSets: 4,
-            targetReps: '8 reps',
-            targetWeightKg: 15.0,
-            restSeconds: 90),
-        Exercise(
-            id: 'te18',
-            name: 'Cable Lateral Raise',
-            muscleGroup: 'Delts',
-            targetSets: 4,
-            targetReps: '15 reps',
-            targetWeightKg: 10.0,
-            restSeconds: 60),
-      ],
-    ),
-  ];
-
-  // Schedule Sessions
-  late List<CoachingSession> sessions;
+  // Workout Sessions
+  final List<WorkoutTemplate> templates = [];
+  List<CoachingSession> sessions = [];
 
   Future<void> initialize() async {
     if (isInitialized) return;
     final data = await _registrationRepository.load();
     final savedClients = await _clientRosterRepository.load();
-    if (savedClients != null) {
-      clients
+    clients
+      ..clear()
+      ..addAll(savedClients ?? const []);
+    await _clientRosterRepository.save(clients);
+    final trainingData = await _trainingRepository.load();
+    if (trainingData != null) {
+      templates
         ..clear()
-        ..addAll(savedClients);
+        ..addAll(trainingData.workouts);
+      sessions
+        ..clear()
+        ..addAll(trainingData.sessions);
     }
     registeredGyms = data.gyms;
     registeredAccounts = data.accounts;
@@ -1054,85 +567,7 @@ class AtlasState extends ChangeNotifier {
     return payment;
   }
 
-  AtlasState() {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-
-    sessions = [
-      CoachingSession(
-        id: 's1',
-        clientId: 'c1',
-        clientName: 'Marcus Vance',
-        coachId: 'coach_alex',
-        workoutType: WorkoutType.push,
-        date: today,
-        startTime: '07:00',
-        durationMinutes: 60,
-        status: SessionStatus.completed,
-        sessionValue: 80.0,
-      ),
-      CoachingSession(
-        id: 's2',
-        clientId: 'c2',
-        clientName: 'Elena Rostova',
-        coachId: 'coach_alex',
-        workoutType: WorkoutType.pull,
-        date: today,
-        startTime: '08:30',
-        durationMinutes: 60,
-        status: SessionStatus.completed,
-        sessionValue: 70.0,
-      ),
-      CoachingSession(
-        id: 's3',
-        clientId: 'c3',
-        clientName: 'David Chen',
-        coachId: 'coach_elena',
-        workoutType: WorkoutType.legs,
-        date: today,
-        startTime: '10:00',
-        durationMinutes: 60,
-        status: SessionStatus.completed,
-        sessionValue: 80.0,
-      ),
-      CoachingSession(
-        id: 's4',
-        clientId: 'c4',
-        clientName: 'Sarah Jenkins',
-        coachId: 'coach_alex',
-        workoutType: WorkoutType.cardio,
-        date: today,
-        startTime: '14:00',
-        durationMinutes: 60,
-        status: SessionStatus.inProgress,
-        sessionValue: 90.0,
-      ),
-      CoachingSession(
-        id: 's5',
-        clientId: 'c1',
-        clientName: 'Marcus Vance',
-        coachId: 'coach_alex',
-        workoutType: WorkoutType.push,
-        date: today,
-        startTime: '16:30',
-        durationMinutes: 60,
-        status: SessionStatus.pending,
-        sessionValue: 80.0,
-      ),
-      CoachingSession(
-        id: 's6',
-        clientId: 'c5',
-        clientName: 'Liam O’Connor',
-        coachId: 'coach_marcus',
-        workoutType: WorkoutType.fullBody,
-        date: today,
-        startTime: '18:00',
-        durationMinutes: 45,
-        status: SessionStatus.pending,
-        sessionValue: 75.0,
-      ),
-    ];
-  }
+  AtlasState();
 
   // --- Calculated Statistics & Real Metrics (Zero Hardcoding) ---
   int get totalCoaches => coaches.length;
@@ -1624,16 +1059,48 @@ class AtlasState extends ChangeNotifier {
   }
 
   // --- Other existing actions ---
-  void updateSessionStatus(String sessionId, SessionStatus status) {
+  Future<void> updateSessionStatus(
+      String sessionId, SessionStatus status) async {
     final index = sessions.indexWhere((s) => s.id == sessionId);
     if (index != -1) {
       sessions[index].status = status;
+      await _saveTrainingData();
       notifyListeners();
     }
   }
 
-  void addSession(CoachingSession session) {
-    sessions.add(session);
+  Future<void> addSession(CoachingSession session) async {
+    if (!isLoggedIn ||
+        (currentRole != UserRole.admin && currentRole != UserRole.coach)) {
+      throw StateError('Sign in before scheduling a workout.');
+    }
+    final client = clients.cast<Client?>().firstWhere(
+          (item) => item?.id == session.clientId,
+          orElse: () => null,
+        );
+    if (client == null ||
+        !client.isActive ||
+        client.coachId != session.coachId ||
+        (currentRole == UserRole.coach && session.coachId != currentCoachId)) {
+      throw ArgumentError.value(
+        session.clientId,
+        'clientId',
+        'Choose an active client assigned to this coach.',
+      );
+    }
+    if (session.workoutProgramId == null ||
+        !templates.any(
+          (template) => template.id == session.workoutProgramId,
+        )) {
+      throw ArgumentError.value(
+        session.workoutProgramId,
+        'workoutProgramId',
+        'Choose a saved workout session.',
+      );
+    }
+    final updatedSessions = [...sessions, session];
+    await _saveTrainingData(coachingSessions: updatedSessions);
+    sessions = updatedSessions;
     notifyListeners();
   }
 
@@ -1645,6 +1112,12 @@ class AtlasState extends ChangeNotifier {
     if (clients.any((existing) => existing.id == client.id)) {
       throw ArgumentError.value(client.id, 'clientId', 'Client already exists');
     }
+    if (client.name.trim().isEmpty ||
+        !coaches.any(
+          (coach) => coach.id == client.coachId && coach.isActive,
+        )) {
+      throw ArgumentError('Enter a client name and select an active coach.');
+    }
     final updatedClients = [...clients, client];
     await _clientRosterRepository.save(updatedClients);
     clients
@@ -1653,9 +1126,100 @@ class AtlasState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void addWorkoutTemplate(WorkoutTemplate template) {
-    templates.insert(0, template);
+  Future<void> deleteClient(String clientId) async {
+    _requireAdminClientAccess();
+    if (!clients.any((client) => client.id == clientId)) {
+      throw ArgumentError.value(clientId, 'clientId', 'Unknown client');
+    }
+    final updatedClients =
+        clients.where((client) => client.id != clientId).toList();
+    final updatedSessions =
+        sessions.where((session) => session.clientId != clientId).toList();
+    await _clientRosterRepository.save(updatedClients);
+    await _saveTrainingData(coachingSessions: updatedSessions);
+    clients
+      ..clear()
+      ..addAll(updatedClients);
+    sessions = updatedSessions;
     notifyListeners();
+  }
+
+  Future<void> addWorkoutTemplate(WorkoutTemplate template) async {
+    _validateWorkoutTemplate(template);
+    if (templates.any((item) => item.id == template.id)) {
+      throw ArgumentError.value(
+        template.id,
+        'workoutId',
+        'Workout session already exists.',
+      );
+    }
+    final updatedTemplates = [template, ...templates];
+    await _saveTrainingData(workouts: updatedTemplates);
+    templates
+      ..clear()
+      ..addAll(updatedTemplates);
+    notifyListeners();
+  }
+
+  Future<void> updateWorkoutTemplate(WorkoutTemplate template) async {
+    _validateWorkoutTemplate(template);
+    final index = templates.indexWhere((item) => item.id == template.id);
+    if (index == -1) {
+      throw ArgumentError.value(
+        template.id,
+        'workoutId',
+        'Unknown workout session.',
+      );
+    }
+    final updatedTemplates = [...templates];
+    updatedTemplates[index] = template;
+    await _saveTrainingData(workouts: updatedTemplates);
+    templates
+      ..clear()
+      ..addAll(updatedTemplates);
+    notifyListeners();
+  }
+
+  Future<void> deleteWorkoutTemplate(String workoutId) async {
+    if (!templates.any((item) => item.id == workoutId)) {
+      throw ArgumentError.value(
+        workoutId,
+        'workoutId',
+        'Unknown workout session.',
+      );
+    }
+    final updatedTemplates =
+        templates.where((item) => item.id != workoutId).toList();
+    await _saveTrainingData(workouts: updatedTemplates);
+    templates
+      ..clear()
+      ..addAll(updatedTemplates);
+    notifyListeners();
+  }
+
+  void _validateWorkoutTemplate(WorkoutTemplate template) {
+    if (template.title.trim().isEmpty ||
+        template.exercises.isEmpty ||
+        template.exercises.any((exercise) =>
+            exercise.name.trim().isEmpty ||
+            exercise.targetSets <= 0 ||
+            exercise.targetReps.trim().isEmpty)) {
+      throw ArgumentError(
+        'Enter a session name and at least one valid exercise.',
+      );
+    }
+  }
+
+  Future<void> _saveTrainingData({
+    List<WorkoutTemplate>? workouts,
+    List<CoachingSession>? coachingSessions,
+  }) {
+    return _trainingRepository.save(
+      TrainingData(
+        workouts: workouts ?? templates,
+        sessions: coachingSessions ?? sessions,
+      ),
+    );
   }
 
   Future<void> updateCoachProfile({

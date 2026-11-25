@@ -180,7 +180,7 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
                           color: AppTheme.secondaryText(isDark))),
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
-                    value: selectedClientId,
+                    initialValue: selectedClientId,
                     decoration: InputDecoration(
                       filled: true,
                       fillColor: isDark
@@ -205,7 +205,7 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
                           color: AppTheme.secondaryText(isDark))),
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
-                    value: selectedPackageId,
+                    initialValue: selectedPackageId,
                     decoration: InputDecoration(
                       filled: true,
                       fillColor: isDark

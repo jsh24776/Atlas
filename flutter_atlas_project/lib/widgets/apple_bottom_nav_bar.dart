@@ -36,8 +36,8 @@ class AppleFrostedBottomBar extends StatelessWidget {
     final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     final blurColor = isDark
-        ? AppColors.darkBackground.withOpacity(0.80)
-        : AppColors.lightBackground.withOpacity(0.85);
+        ? AppColors.darkBackground.withValues(alpha: 0.80)
+        : AppColors.lightBackground.withValues(alpha: 0.85);
 
     return ClipRect(
       child: BackdropFilter(
@@ -146,7 +146,7 @@ class _BottomBarItem extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final activeColor = isDark ? Colors.white : Colors.black;
-    final inactiveColor = const Color(0xFF8E8E93);
+    const inactiveColor = Color(0xFF8E8E93);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,

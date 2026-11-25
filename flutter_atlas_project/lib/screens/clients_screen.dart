@@ -53,7 +53,8 @@ class _ClientsScreenState extends State<ClientsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('Add New Athlete', style: AppTypography.headline),
+                    const Text('Add New Athlete',
+                        style: AppTypography.headline),
                     const SizedBox(height: 14.0),
                     Text('ATHLETE FULL NAME',
                         style: AppTypography.caption
@@ -283,9 +284,19 @@ class _ClientsScreenState extends State<ClientsScreen> {
                                 targetReps: '12 reps',
                                 targetWeightKg: 20.0),
                           ],
+                          coachId: widget.state.currentCoachId,
                         );
 
-                        await widget.state.addClient(newClient);
+                        try {
+                          await widget.state.addClient(newClient);
+                        } on Exception catch (error) {
+                          if (!ctx.mounted) return;
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(
+                                content: Text('Could not add client: $error')),
+                          );
+                          return;
+                        }
                         if (!ctx.mounted) return;
                         Navigator.pop(ctx);
                       },
@@ -306,7 +317,9 @@ class _ClientsScreenState extends State<ClientsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final filteredClients = widget.state.clients.where((client) {
-      if (!client.isActive) return false;
+      if (!client.isActive || client.coachId != widget.state.currentCoachId) {
+        return false;
+      }
       final matchesSearch =
           client.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
               client.goal.toLowerCase().contains(_searchQuery.toLowerCase());
@@ -334,9 +347,9 @@ class _ClientsScreenState extends State<ClientsScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Clients', style: AppTypography.largeTitle),
+                        const Text('Clients', style: AppTypography.largeTitle),
                         Text(
-                          '${widget.state.activeClientsCount} Active Athletes',
+                          '${widget.state.currentCoachClientsCount} Active Athletes',
                           style: AppTypography.footnote.copyWith(
                             color: isDark
                                 ? AppColors.darkSecondaryText
@@ -400,6 +413,39 @@ class _ClientsScreenState extends State<ClientsScreen> {
                 ),
               ),
             ),
+
+            if (filteredClients.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.screenMargin,
+                    vertical: 44.0,
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.people_outline,
+                        size: 44,
+                        color: isDark
+                            ? AppColors.darkSecondaryText
+                            : AppColors.lightSecondaryText,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        _searchQuery.isEmpty
+                            ? 'No clients are assigned to you yet.'
+                            : 'No clients match your search.',
+                        textAlign: TextAlign.center,
+                        style: AppTypography.subhead.copyWith(
+                          color: isDark
+                              ? AppColors.darkSecondaryText
+                              : AppColors.lightSecondaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
 
             // Client Cards
             SliverPadding(
@@ -477,11 +523,11 @@ class _ClientsScreenState extends State<ClientsScreen> {
                                               horizontal: 6.0, vertical: 2.0),
                                           decoration: BoxDecoration(
                                             color: AppColors.successGreen
-                                                .withOpacity(0.18),
+                                                .withValues(alpha: 0.18),
                                             borderRadius:
                                                 BorderRadius.circular(4.0),
                                           ),
-                                          child: Text(
+                                          child: const Text(
                                             'TODAY',
                                             style: TextStyle(
                                               color: AppColors.successGreen,

@@ -42,6 +42,31 @@ Future<void> _signIn(
   await tester.pumpAndSettle();
 }
 
+Client _client({
+  String id = 'client_widget_test',
+  String name = 'Test Athlete',
+  String coachId = 'coach_alex',
+}) =>
+    Client(
+      id: id,
+      name: name,
+      age: 30,
+      weightKg: 75,
+      level: 'Beginner',
+      goal: 'Strength',
+      phone: '',
+      email: 'athlete@example.com',
+      currentWorkoutType: WorkoutType.rest,
+      weightHistory: const [],
+      pastWorkouts: const [],
+      assignedExercises: const [],
+      coachId: coachId,
+      totalSessionsPurchased: 0,
+      remainingSessions: 0,
+      completedSessionsCount: 0,
+      paymentStatus: PaymentStatus.pending,
+    );
+
 void main() {
   test('authentication starts signed out and only accepts mock credentials',
       () async {
@@ -74,14 +99,14 @@ void main() {
       throwsA(isA<StateError>()),
     );
     await expectLater(
-      state.updateClient(state.clients.first.copyWith(name: 'Not Allowed')),
+      state.updateClient(_client().copyWith(name: 'Not Allowed')),
       throwsA(isA<StateError>()),
     );
     state.logout();
     expect(await state.login('admin@atlas-gym.com', 'admin123'), isTrue);
 
-    final originalClient =
-        state.clients.firstWhere((client) => client.id == 'c1');
+    final originalClient = _client();
+    await state.addClient(originalClient);
     await state.updateClient(
       originalClient.copyWith(
         name: 'Marcus Updated',
@@ -89,33 +114,35 @@ void main() {
         age: 33,
       ),
     );
-    await state.reassignClient('c1', 'coach_elena');
-    await state.setClientActive('c1', isActive: false);
-    expect(state.clients.firstWhere((client) => client.id == 'c1').isActive,
+    await state.reassignClient(originalClient.id, 'coach_elena');
+    await state.setClientActive(originalClient.id, isActive: false);
+    expect(
+        state.clients
+            .firstWhere((client) => client.id == originalClient.id)
+            .isActive,
         isFalse);
-    expect(state.sessions.any((session) => session.clientId == 'c1'), isTrue);
 
     final restoredState = AtlasState();
     await restoredState.initialize();
     expect(
         await restoredState.login('admin@atlas-gym.com', 'admin123'), isTrue);
-    final archivedClient =
-        restoredState.clients.firstWhere((client) => client.id == 'c1');
+    final archivedClient = restoredState.clients
+        .firstWhere((client) => client.id == originalClient.id);
     expect(archivedClient.name, 'Marcus Updated');
     expect(archivedClient.email, 'marcus.updated@example.com');
     expect(archivedClient.age, 33);
     expect(archivedClient.coachId, 'coach_elena');
     expect(archivedClient.isActive, isFalse);
     expect(restoredState.archivedClientsCount, 1);
-    expect(restoredState.activeClientsCount, 4);
+    expect(restoredState.activeClientsCount, 0);
 
-    await restoredState.setClientActive('c1', isActive: true);
+    await restoredState.setClientActive(originalClient.id, isActive: true);
     expect(
-      restoredState.clients.firstWhere((client) => client.id == 'c1').isActive,
+      restoredState.clients
+          .firstWhere((client) => client.id == originalClient.id)
+          .isActive,
       isTrue,
     );
-    expect(restoredState.sessions.any((session) => session.clientId == 'c1'),
-        isTrue);
   });
 
   test('admin-created coach account requires and persists a password change',
@@ -551,8 +578,8 @@ void main() {
     expect(find.text('Gym Command'), findsNothing);
     await tester.tap(find.text('Clients').last);
     await tester.pumpAndSettle();
-    expect(find.text('Marcus Vance'), findsOneWidget);
-    expect(find.text('Elena Rostova'), findsOneWidget);
+    expect(find.text('No clients are assigned to you yet.'), findsOneWidget);
+    expect(find.text('Marcus Vance'), findsNothing);
     await tester.tap(find.text('Profile').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tap to edit profile & photo'));
@@ -629,6 +656,24 @@ void main() {
     );
     await tester.tap(find.text('Clients').last);
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'after opening client roster');
+
+    await tester.tap(find.text('Add Client'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'after opening create form');
+    final createField = (String label) => find.byWidgetPredicate(
+          (widget) =>
+              widget is TextField && widget.decoration?.labelText == label,
+        );
+    await tester.enterText(createField('Full Name'), 'Test Athlete');
+    await tester.enterText(createField('Age'), '30');
+    await tester.enterText(createField('Weight (kg)'), '75');
+    expect(tester.takeException(), isNull,
+        reason: 'after entering client details');
+    await tester.tap(find.text('Register & Assign Client'));
+    await tester.pumpAndSettle();
+    expect(find.text('Test Athlete'), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: 'after client creation');
 
     await tester.tap(find.byTooltip('Client actions').first);
     await tester.pumpAndSettle();
@@ -638,11 +683,12 @@ void main() {
       (widget) =>
           widget is TextField && widget.decoration?.labelText == 'Full Name',
     );
-    await tester.enterText(nameField, 'Marcus Edited');
+    await tester.enterText(nameField, 'Test Athlete Edited');
     await tester.ensureVisible(find.text('Save Client Details'));
     await tester.tap(find.text('Save Client Details'));
     await tester.pumpAndSettle();
-    expect(find.text('Marcus Edited'), findsOneWidget);
+    expect(find.text('Test Athlete Edited'), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: 'after client edit');
 
     await tester.tap(find.byTooltip('Client actions').first);
     await tester.pumpAndSettle();
@@ -652,8 +698,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Archived (1)'));
     await tester.pumpAndSettle();
-    expect(find.text('Marcus Edited'), findsOneWidget);
+    expect(find.text('Test Athlete Edited'), findsOneWidget);
     expect(find.text('ARCHIVED'), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: 'after client archive');
 
     await tester.tap(find.byTooltip('Client actions').first);
     await tester.pumpAndSettle();
@@ -672,7 +719,8 @@ void main() {
     final seedState = AtlasState();
     await seedState.initialize();
     expect(await seedState.login('admin@atlas-gym.com', 'admin123'), isTrue);
-    await seedState.setClientActive('c1', isActive: false);
+    await seedState.addClient(_client());
+    await seedState.setClientActive(_client().id, isActive: false);
     seedState.dispose();
 
     await tester.pumpWidget(const AtlasApp());

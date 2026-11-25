@@ -86,19 +86,19 @@ class CongratulationsScreen extends StatelessWidget {
                           children: [
                             Column(
                               children: [
-                                Text('DURATION', style: AppTypography.caption),
+                                const Text('DURATION', style: AppTypography.caption),
                                 Text('$durationMinutes min',
                                     style: AppTypography.tabularDataMedium),
                               ],
                             ),
                             Column(
                               children: [
-                                Text('SETS', style: AppTypography.caption),
+                                const Text('SETS', style: AppTypography.caption),
                                 Text('${client.assignedExercises.length * 3}',
                                     style: AppTypography.tabularDataMedium),
                               ],
                             ),
-                            Column(
+                            const Column(
                               children: [
                                 Text('VOLUME', style: AppTypography.caption),
                                 Text('14.2k kg',
@@ -162,7 +162,7 @@ class _MonochromeConfettiPainter extends CustomPainter {
     for (int i = 0; i < 40; i++) {
       final paint = Paint()
         ..color = (isDark ? Colors.white : Colors.black)
-            .withOpacity(random.nextDouble() * 0.4 + 0.2);
+            .withValues(alpha: random.nextDouble() * 0.4 + 0.2);
 
       final rect = Rect.fromLTWH(
         random.nextDouble() * size.width,

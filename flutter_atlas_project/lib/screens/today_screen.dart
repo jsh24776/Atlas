@@ -362,7 +362,7 @@ class _TodayScreenState extends State<TodayScreen> {
                     ),
                     shadows: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.18),
+                        color: Colors.black.withValues(alpha: 0.18),
                         blurRadius: 18.0,
                         offset: const Offset(0, 8),
                       ),
@@ -378,7 +378,7 @@ class _TodayScreenState extends State<TodayScreen> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10.0, vertical: 4.0),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.15),
+                              color: Colors.white.withValues(alpha: 0.15),
                               borderRadius:
                                   BorderRadius.circular(AppRadii.pill),
                             ),
@@ -461,7 +461,7 @@ class _TodayScreenState extends State<TodayScreen> {
                       const Icon(Icons.check_circle_rounded,
                           color: AppColors.successGreen, size: 48.0),
                       const SizedBox(height: 10.0),
-                      Text('All done for today!',
+                      const Text('All done for today!',
                           style: AppTypography.headline),
                       const SizedBox(height: 4.0),
                       Text(

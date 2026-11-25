@@ -70,30 +70,22 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                   _buildInput(
                       'Full Name', nameCtrl, Icons.person_outline, isDark),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildInput(
-                          'Age',
-                          ageCtrl,
-                          Icons.cake_outlined,
-                          isDark,
-                          keyboardType: TextInputType.number,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _buildInput(
-                          'Weight (kg)',
-                          weightCtrl,
-                          Icons.monitor_weight_outlined,
-                          isDark,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                        ),
-                      ),
-                    ],
+                  _buildInput(
+                    'Age',
+                    ageCtrl,
+                    Icons.cake_outlined,
+                    isDark,
+                    keyboardType: TextInputType.number,
+                  ),
+                  const SizedBox(height: 10),
+                  _buildInput(
+                    'Weight (kg)',
+                    weightCtrl,
+                    Icons.monitor_weight_outlined,
+                    isDark,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
@@ -223,6 +215,34 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
     }
   }
 
+  Future<void> _deleteClient(Client client) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete client?'),
+        content: Text(
+          'Delete ${client.name} and remove their scheduled workouts? This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await widget.state.deleteClient(client.id);
+    } on Exception catch (error) {
+      _showClientError(error);
+    }
+  }
+
   void _showReassignSheet(Client client) {
     HapticFeedback.mediumImpact();
     final activeCoaches =
@@ -340,6 +360,8 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
       return;
     }
     final nameCtrl = TextEditingController();
+    final ageCtrl = TextEditingController();
+    final weightCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
     final goalCtrl = TextEditingController();
@@ -397,6 +419,24 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                       'Full Name', nameCtrl, Icons.person_outline, isDark),
                   const SizedBox(height: 10),
                   _buildInput(
+                    'Age',
+                    ageCtrl,
+                    Icons.cake_outlined,
+                    isDark,
+                    keyboardType: TextInputType.number,
+                  ),
+                  const SizedBox(height: 10),
+                  _buildInput(
+                    'Weight (kg)',
+                    weightCtrl,
+                    Icons.monitor_weight_outlined,
+                    isDark,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _buildInput(
                       'Email Address', emailCtrl, Icons.mail_outline, isDark),
                   const SizedBox(height: 10),
                   _buildInput(
@@ -407,6 +447,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: selectedCoachId,
+                    isExpanded: true,
                     decoration: InputDecoration(
                       labelText: 'Assign Primary Coach',
                       filled: true,
@@ -427,6 +468,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: selectedPackageId,
+                    isExpanded: true,
                     decoration: InputDecoration(
                       labelText: 'Initial Package',
                       filled: true,
@@ -451,30 +493,44 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                     label: 'Register & Assign Client',
                     width: double.infinity,
                     onPressed: () async {
-                      if (nameCtrl.text.trim().isEmpty) return;
+                      final age = int.tryParse(ageCtrl.text.trim());
+                      final weight = double.tryParse(weightCtrl.text.trim());
+                      if (nameCtrl.text.trim().isEmpty ||
+                          age == null ||
+                          age < 0 ||
+                          weight == null ||
+                          weight < 0) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Enter a name, valid age, and valid weight.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
                       final selectedPkg = widget.state.packages
                           .firstWhere((p) => p.id == selectedPackageId);
                       final newClient = Client(
-                        id: 'client_${DateTime.now().millisecondsSinceEpoch}',
+                        id: 'client_${DateTime.now().microsecondsSinceEpoch}',
                         name: nameCtrl.text.trim(),
-                        age: 30,
-                        weightKg: 75.0,
-                        level: 'Intermediate',
+                        age: age,
+                        weightKg: weight,
+                        level: 'Beginner',
                         goal: goalCtrl.text.trim().isEmpty
                             ? 'General Fitness'
                             : goalCtrl.text.trim(),
-                        phone: phoneCtrl.text.trim().isEmpty
-                            ? '+1 (415) 000-0000'
-                            : phoneCtrl.text.trim(),
-                        email: emailCtrl.text.trim().isEmpty
-                            ? 'client@atlas.io'
-                            : emailCtrl.text.trim(),
-                        currentWorkoutType: WorkoutType.fullBody,
-                        weightHistory: [
-                          WeightLog(date: DateTime.now(), weightKg: 75.0)
-                        ],
-                        pastWorkouts: [],
-                        assignedExercises: [],
+                        phone: phoneCtrl.text.trim(),
+                        email: emailCtrl.text.trim(),
+                        currentWorkoutType: WorkoutType.rest,
+                        weightHistory: weight == 0
+                            ? const []
+                            : [
+                                WeightLog(
+                                    date: DateTime.now(), weightKg: weight)
+                              ],
+                        pastWorkouts: const [],
+                        assignedExercises: const [],
                         coachId: selectedCoachId,
                         packageId: selectedPackageId,
                         totalSessionsPurchased: selectedPkg.totalSessions,
@@ -499,7 +555,16 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
           );
         },
       ),
-    );
+    ).then((_) {
+      Future<void>.delayed(const Duration(milliseconds: 300), () {
+        nameCtrl.dispose();
+        ageCtrl.dispose();
+        weightCtrl.dispose();
+        phoneCtrl.dispose();
+        emailCtrl.dispose();
+        goalCtrl.dispose();
+      });
+    });
   }
 
   Widget _buildInput(
@@ -637,6 +702,33 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
           const SizedBox(height: 12),
 
           // Clients List
+          if (filteredClients.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 40),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.people_outline,
+                    size: 42,
+                    color: isDark
+                        ? AppColors.darkSecondaryText
+                        : AppColors.lightSecondaryText,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    _searchQuery.isEmpty
+                        ? 'No clients yet. Create a client to get started.'
+                        : 'No clients match your search.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: isDark
+                          ? AppColors.darkSecondaryText
+                          : AppColors.lightSecondaryText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ...filteredClients.map((client) {
             final coach = widget.state.coaches.firstWhere(
                 (c) => c.id == client.coachId,
@@ -826,6 +918,8 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                                 _showReassignSheet(client);
                               case 'toggle':
                                 _toggleClientActive(client);
+                              case 'delete':
+                                _deleteClient(client);
                             }
                           },
                           itemBuilder: (context) => [
@@ -844,6 +938,10 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                                     ? 'Archive client'
                                     : 'Restore client',
                               ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'delete',
+                              child: Text('Delete client'),
                             ),
                           ],
                         ),

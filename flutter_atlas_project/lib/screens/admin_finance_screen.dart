@@ -83,7 +83,7 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
                           color: AppTheme.secondaryText(isDark),
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],

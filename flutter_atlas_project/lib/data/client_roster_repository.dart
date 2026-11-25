@@ -6,6 +6,7 @@ import '../models/atlas_models.dart';
 
 class ClientRosterRepository {
   static const _storageKey = 'atlas_client_roster_v1';
+  static const _seededClientIds = {'c1', 'c2', 'c3', 'c4', 'c5'};
 
   Future<List<Client>?> load() async {
     final preferences = await SharedPreferences.getInstance();
@@ -15,6 +16,7 @@ class ClientRosterRepository {
     final decoded = jsonDecode(stored) as List<dynamic>;
     return decoded
         .map((item) => Client.fromJson(item as Map<String, dynamic>))
+        .where((client) => !_seededClientIds.contains(client.id))
         .toList();
   }
 

@@ -5,6 +5,7 @@ import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/apple_bottom_sheet.dart';
+import '../widgets/workout_session_editor.dart';
 
 class WorkoutsScreen extends StatefulWidget {
   final AtlasState state;
@@ -162,6 +163,56 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                 }),
                 const SizedBox(height: 16.0),
                 ApplePillButton(
+                  label: 'Edit Workout Session',
+                  width: double.infinity,
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _showCreateTemplateSheet(context, template: template);
+                  },
+                ),
+                const SizedBox(height: 8.0),
+                ApplePillButton(
+                  label: 'Delete Workout Session',
+                  width: double.infinity,
+                  variant: AppleButtonVariant.secondary,
+                  onPressed: () async {
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        title: const Text('Delete workout session?'),
+                        content: Text(
+                          'Delete "${template.title}" from saved workouts?',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () =>
+                                Navigator.pop(dialogContext, false),
+                            child: const Text('Cancel'),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(dialogContext, true),
+                            child: const Text('Delete'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirmed != true || !context.mounted) return;
+                    try {
+                      await widget.state.deleteWorkoutTemplate(template.id);
+                    } on Exception catch (error) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content:
+                              Text('Could not delete workout session: $error'),
+                        ),
+                      );
+                    }
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
+                ),
+                const SizedBox(height: 8.0),
+                ApplePillButton(
                   label: 'Close Protocol',
                   width: double.infinity,
                   variant: AppleButtonVariant.primary,
@@ -176,165 +227,28 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
     );
   }
 
-  void _showCreateTemplateSheet(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final titleController = TextEditingController();
-    final descController = TextEditingController();
-    WorkoutType selectedType = WorkoutType.push;
-    String selectedDifficulty = 'Intermediate';
-    int duration = 50;
-
-    showAppleModalSheet(
+  Future<void> _showCreateTemplateSheet(
+    BuildContext context, {
+    WorkoutTemplate? template,
+  }) async {
+    final editedTemplate = await showAppleModalSheet<WorkoutTemplate>(
       context: context,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-
-            return Padding(
-              padding: EdgeInsets.only(
-                left: AppSpacing.screenMargin,
-                right: AppSpacing.screenMargin,
-                top: 16.0,
-                bottom: bottomInset + 20.0,
-              ),
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('New Workout Template', style: AppTypography.headline),
-                    const SizedBox(height: 14.0),
-                    Text('TEMPLATE NAME',
-                        style: AppTypography.caption
-                            .copyWith(color: AppColors.lightSecondaryText)),
-                    const SizedBox(height: 6.0),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF2C2C2E)
-                            : const Color(0xFFF2F2F7),
-                        borderRadius: BorderRadius.circular(12.0),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 14.0),
-                      child: TextField(
-                        controller: titleController,
-                        style: TextStyle(
-                            color: isDark ? Colors.white : Colors.black,
-                            fontSize: 15.0),
-                        decoration: const InputDecoration(
-                          hintText: 'e.g. Upper Body Volume Day',
-                          border: InputBorder.none,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14.0),
-                    Text('FOCUS CATEGORY',
-                        style: AppTypography.caption
-                            .copyWith(color: AppColors.lightSecondaryText)),
-                    const SizedBox(height: 6.0),
-                    Wrap(
-                      spacing: 8.0,
-                      children: WorkoutType.values.take(6).map((type) {
-                        final isSel = selectedType == type;
-                        return ChoiceChip(
-                          label: Text(_formatWorkoutType(type)),
-                          selected: isSel,
-                          selectedColor: isDark ? Colors.white : Colors.black,
-                          labelStyle: TextStyle(
-                            color: isSel
-                                ? (isDark ? Colors.black : Colors.white)
-                                : (isDark ? Colors.white70 : Colors.black87),
-                            fontWeight:
-                                isSel ? FontWeight.w700 : FontWeight.w400,
-                            fontSize: 12.0,
-                          ),
-                          onSelected: (_) =>
-                              setSheetState(() => selectedType = type),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 14.0),
-                    Text('DESCRIPTION & COACHING CUES',
-                        style: AppTypography.caption
-                            .copyWith(color: AppColors.lightSecondaryText)),
-                    const SizedBox(height: 6.0),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF2C2C2E)
-                            : const Color(0xFFF2F2F7),
-                        borderRadius: BorderRadius.circular(12.0),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 14.0),
-                      child: TextField(
-                        controller: descController,
-                        maxLines: 2,
-                        style: TextStyle(
-                            color: isDark ? Colors.white : Colors.black,
-                            fontSize: 14.0),
-                        decoration: const InputDecoration(
-                          hintText: 'Cues, load progressions, or intent...',
-                          border: InputBorder.none,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 20.0),
-                    ApplePillButton(
-                      label: 'Save Workout Template',
-                      width: double.infinity,
-                      onPressed: () {
-                        if (titleController.text.trim().isEmpty) return;
-                        HapticFeedback.lightImpact();
-
-                        final newTemplate = WorkoutTemplate(
-                          id: 't_${DateTime.now().millisecondsSinceEpoch}',
-                          title: titleController.text.trim(),
-                          description: descController.text.trim().isEmpty
-                              ? 'Custom trainer programmed protocol.'
-                              : descController.text.trim(),
-                          focus: selectedType,
-                          durationMinutes: duration,
-                          difficulty: selectedDifficulty,
-                          exercises: [
-                            Exercise(
-                                id: 'ex_1',
-                                name: 'Primary Compound Lift',
-                                muscleGroup: 'Core',
-                                targetSets: 4,
-                                targetReps: '8 reps',
-                                targetWeightKg: 80.0),
-                            Exercise(
-                                id: 'ex_2',
-                                name: 'Secondary Accessory Movement',
-                                muscleGroup: 'Accessory',
-                                targetSets: 3,
-                                targetReps: '12 reps',
-                                targetWeightKg: 24.0),
-                            Exercise(
-                                id: 'ex_3',
-                                name: 'Finisher Isolation Burnout',
-                                muscleGroup: 'Target',
-                                targetSets: 3,
-                                targetReps: '15 reps',
-                                targetWeightKg: 14.0),
-                          ],
-                        );
-
-                        widget.state.addWorkoutTemplate(newTemplate);
-                        Navigator.pop(ctx);
-                      },
-                    ),
-                    const SizedBox(height: 10.0),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
+      builder: (_) => WorkoutSessionEditor(initialTemplate: template),
     );
+    if (editedTemplate == null || !context.mounted) return;
+
+    try {
+      if (template == null) {
+        await widget.state.addWorkoutTemplate(editedTemplate);
+      } else {
+        await widget.state.updateWorkoutTemplate(editedTemplate);
+      }
+    } on Exception catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save workout session: $error')),
+      );
+    }
   }
 
   @override
@@ -376,9 +290,9 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Workouts', style: AppTypography.largeTitle),
+                        const Text('Workouts', style: AppTypography.largeTitle),
                         Text(
-                          '${widget.state.templates.length} Verified Programming Templates',
+                          '${widget.state.templates.length} Workout Sessions',
                           style: AppTypography.footnote.copyWith(
                             color: isDark
                                 ? AppColors.darkSecondaryText
@@ -390,7 +304,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                     TextButton.icon(
                       onPressed: () => _showCreateTemplateSheet(context),
                       icon: const Icon(Icons.add, size: 16.0),
-                      label: const Text('Create',
+                      label: const Text('Create Session',
                           style: TextStyle(fontWeight: FontWeight.w600)),
                       style: TextButton.styleFrom(
                         foregroundColor: isDark ? Colors.black : Colors.white,
@@ -480,179 +394,206 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
               ),
             ),
 
-            // Templates List
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.screenMargin, vertical: 6.0),
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final template = filteredTemplates[index];
+            if (filteredTemplates.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.screenMargin,
+                    vertical: 44,
+                  ),
+                  child: Center(
+                    child: Text(
+                      widget.state.templates.isEmpty
+                          ? 'No workout sessions saved yet. Create one to get started.'
+                          : 'No workout sessions match your search or filter.',
+                      textAlign: TextAlign.center,
+                      style: AppTypography.subhead.copyWith(
+                        color: isDark
+                            ? AppColors.darkSecondaryText
+                            : AppColors.lightSecondaryText,
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else
+              // Templates List
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.screenMargin, vertical: 6.0),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final template = filteredTemplates[index];
 
-                    return GestureDetector(
-                      onTap: () => _showWorkoutDetail(context, template),
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 12.0),
-                        padding: const EdgeInsets.all(18.0),
-                        decoration: ShapeDecoration(
-                          color:
-                              isDark ? AppColors.darkCard : AppColors.lightCard,
-                          shape: ContinuousRectangleBorder(
-                            borderRadius:
-                                const BorderRadius.all(Radius.circular(36.0)),
-                            side: BorderSide(
-                              color: isDark
-                                  ? AppColors.darkHairline
-                                  : AppColors.lightHairline,
-                              width: 0.5,
+                      return GestureDetector(
+                        onTap: () => _showWorkoutDetail(context, template),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 12.0),
+                          padding: const EdgeInsets.all(18.0),
+                          decoration: ShapeDecoration(
+                            color: isDark
+                                ? AppColors.darkCard
+                                : AppColors.lightCard,
+                            shape: ContinuousRectangleBorder(
+                              borderRadius:
+                                  const BorderRadius.all(Radius.circular(36.0)),
+                              side: BorderSide(
+                                color: isDark
+                                    ? AppColors.darkHairline
+                                    : AppColors.lightHairline,
+                                width: 0.5,
+                              ),
                             ),
                           ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8.0, vertical: 3.0),
-                                      decoration: BoxDecoration(
-                                        color: isDark
-                                            ? Colors.white12
-                                            : Colors.black12,
-                                        borderRadius: BorderRadius.circular(
-                                            AppRadii.pill),
-                                      ),
-                                      child: Text(
-                                        _formatWorkoutType(template.focus)
-                                            .toUpperCase(),
-                                        style: AppTypography.caption.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 10.5,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8.0, vertical: 3.0),
+                                        decoration: BoxDecoration(
+                                          color: isDark
+                                              ? Colors.white12
+                                              : Colors.black12,
+                                          borderRadius: BorderRadius.circular(
+                                              AppRadii.pill),
+                                        ),
+                                        child: Text(
+                                          _formatWorkoutType(template.focus)
+                                              .toUpperCase(),
+                                          style: AppTypography.caption.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 10.5,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 6.0),
-                                    Container(
+                                      const SizedBox(width: 6.0),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8.0, vertical: 3.0),
+                                        decoration: BoxDecoration(
+                                          color: isDark
+                                              ? Colors.white12
+                                              : Colors.black12,
+                                          borderRadius: BorderRadius.circular(
+                                              AppRadii.pill),
+                                        ),
+                                        child: Text(
+                                          template.difficulty.toUpperCase(),
+                                          style: AppTypography.caption.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 10.5,
+                                            color: isDark
+                                                ? AppColors.darkSecondaryText
+                                                : AppColors.lightSecondaryText,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Row(
+                                    children: [
+                                      Icon(Icons.schedule,
+                                          size: 14.0,
+                                          color: isDark
+                                              ? Colors.white60
+                                              : Colors.black54),
+                                      const SizedBox(width: 4.0),
+                                      Text(
+                                        '${template.durationMinutes}m',
+                                        style: AppTypography.footnote.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                          color: isDark
+                                              ? Colors.white70
+                                              : Colors.black87,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10.0),
+
+                              Text(
+                                template.title,
+                                style: AppTypography.headline
+                                    .copyWith(fontSize: 17.0),
+                              ),
+                              const SizedBox(height: 4.0),
+                              Text(
+                                template.description,
+                                style: AppTypography.footnote.copyWith(
+                                  color: isDark
+                                      ? AppColors.darkSecondaryText
+                                      : AppColors.lightSecondaryText,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 14.0),
+
+                              // Exercises pills
+                              Wrap(
+                                spacing: 6.0,
+                                runSpacing: 6.0,
+                                children: [
+                                  ...template.exercises.take(3).map((e) {
+                                    return Container(
                                       padding: const EdgeInsets.symmetric(
-                                          horizontal: 8.0, vertical: 3.0),
+                                          horizontal: 8.0, vertical: 4.0),
                                       decoration: BoxDecoration(
                                         color: isDark
-                                            ? Colors.white12
-                                            : Colors.black12,
-                                        borderRadius: BorderRadius.circular(
-                                            AppRadii.pill),
+                                            ? const Color(0xFF2C2C2E)
+                                            : const Color(0xFFF2F2F7),
+                                        borderRadius:
+                                            BorderRadius.circular(8.0),
                                       ),
                                       child: Text(
-                                        template.difficulty.toUpperCase(),
+                                        e.name,
+                                        style: AppTypography.caption
+                                            .copyWith(fontSize: 11.0),
+                                      ),
+                                    );
+                                  }),
+                                  if (template.exercises.length > 3)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8.0, vertical: 4.0),
+                                      decoration: BoxDecoration(
+                                        color: isDark
+                                            ? const Color(0xFF2C2C2E)
+                                            : const Color(0xFFF2F2F7),
+                                        borderRadius:
+                                            BorderRadius.circular(8.0),
+                                      ),
+                                      child: Text(
+                                        '+${template.exercises.length - 3} more',
                                         style: AppTypography.caption.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 10.5,
+                                          fontSize: 11.0,
                                           color: isDark
                                               ? AppColors.darkSecondaryText
                                               : AppColors.lightSecondaryText,
                                         ),
                                       ),
                                     ),
-                                  ],
-                                ),
-                                Row(
-                                  children: [
-                                    Icon(Icons.schedule,
-                                        size: 14.0,
-                                        color: isDark
-                                            ? Colors.white60
-                                            : Colors.black54),
-                                    const SizedBox(width: 4.0),
-                                    Text(
-                                      '${template.durationMinutes}m',
-                                      style: AppTypography.footnote.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                        color: isDark
-                                            ? Colors.white70
-                                            : Colors.black87,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10.0),
-
-                            Text(
-                              template.title,
-                              style: AppTypography.headline
-                                  .copyWith(fontSize: 17.0),
-                            ),
-                            const SizedBox(height: 4.0),
-                            Text(
-                              template.description,
-                              style: AppTypography.footnote.copyWith(
-                                color: isDark
-                                    ? AppColors.darkSecondaryText
-                                    : AppColors.lightSecondaryText,
+                                ],
                               ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 14.0),
-
-                            // Exercises pills
-                            Wrap(
-                              spacing: 6.0,
-                              runSpacing: 6.0,
-                              children: [
-                                ...template.exercises.take(3).map((e) {
-                                  return Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8.0, vertical: 4.0),
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? const Color(0xFF2C2C2E)
-                                          : const Color(0xFFF2F2F7),
-                                      borderRadius: BorderRadius.circular(8.0),
-                                    ),
-                                    child: Text(
-                                      e.name,
-                                      style: AppTypography.caption
-                                          .copyWith(fontSize: 11.0),
-                                    ),
-                                  );
-                                }),
-                                if (template.exercises.length > 3)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8.0, vertical: 4.0),
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? const Color(0xFF2C2C2E)
-                                          : const Color(0xFFF2F2F7),
-                                      borderRadius: BorderRadius.circular(8.0),
-                                    ),
-                                    child: Text(
-                                      '+${template.exercises.length - 3} more',
-                                      style: AppTypography.caption.copyWith(
-                                        fontSize: 11.0,
-                                        color: isDark
-                                            ? AppColors.darkSecondaryText
-                                            : AppColors.lightSecondaryText,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                  childCount: filteredTemplates.length,
+                      );
+                    },
+                    childCount: filteredTemplates.length,
+                  ),
                 ),
               ),
-            ),
 
             const SliverToBoxAdapter(child: SizedBox(height: 80.0)),
           ],

@@ -449,13 +449,18 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
                         Divider(height: 1, color: AppTheme.hairline(isDark)),
                         const SizedBox(height: 12),
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            _buildMiniStat('Rate', rateLabel, isDark),
-                            _buildMiniStat(
-                                'Clients', '$assignedClients active', isDark),
-                            _buildMiniStat(
-                                'Sessions', '$completedSessions done', isDark),
+                            Expanded(
+                              child: _buildMiniStat('Rate', rateLabel, isDark),
+                            ),
+                            Expanded(
+                              child: _buildMiniStat(
+                                  'Clients', '$assignedClients active', isDark),
+                            ),
+                            Expanded(
+                              child: _buildMiniStat('Sessions',
+                                  '$completedSessions done', isDark),
+                            ),
                           ],
                         ),
                       ],
@@ -476,6 +481,8 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
         Text(
           label,
           style: TextStyle(fontSize: 11, color: AppTheme.secondaryText(isDark)),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 2),
         Text(
@@ -485,6 +492,8 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
             fontWeight: FontWeight.w700,
             fontFeatures: [FontFeature.tabularFigures()],
           ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ],
     );

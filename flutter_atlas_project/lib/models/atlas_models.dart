@@ -377,6 +377,9 @@ class CoachingSession {
   final String clientName;
   final String coachId;
   final WorkoutType workoutType;
+  final String? workoutProgramId;
+  final String? workoutProgramTitle;
+  final List<Exercise>? workoutExercises;
   final DateTime date;
   final String startTime; // "07:00"
   final int durationMinutes;
@@ -391,6 +394,9 @@ class CoachingSession {
     required this.clientName,
     this.coachId = 'coach_alex',
     required this.workoutType,
+    this.workoutProgramId,
+    this.workoutProgramTitle,
+    this.workoutExercises,
     required this.date,
     required this.startTime,
     required this.durationMinutes,
@@ -399,6 +405,50 @@ class CoachingSession {
     this.notes,
     this.sessionValue = 85.0,
   });
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'clientId': clientId,
+        'clientName': clientName,
+        'coachId': coachId,
+        'workoutType': workoutType.name,
+        'workoutProgramId': workoutProgramId,
+        'workoutProgramTitle': workoutProgramTitle,
+        'workoutExercises':
+            workoutExercises?.map((exercise) => exercise.toJson()).toList(),
+        'date': date.toIso8601String(),
+        'startTime': startTime,
+        'durationMinutes': durationMinutes,
+        'status': status.name,
+        'location': location,
+        'notes': notes,
+        'sessionValue': sessionValue,
+      };
+
+  factory CoachingSession.fromJson(Map<String, dynamic> json) =>
+      CoachingSession(
+        id: json['id'] as String,
+        clientId: json['clientId'] as String,
+        clientName: json['clientName'] as String,
+        coachId: json['coachId'] as String? ?? 'coach_alex',
+        workoutType: WorkoutType.values.byName(
+          json['workoutType'] as String,
+        ),
+        workoutProgramId: json['workoutProgramId'] as String?,
+        workoutProgramTitle: json['workoutProgramTitle'] as String?,
+        workoutExercises: (json['workoutExercises'] as List<dynamic>?)
+            ?.map((item) => Exercise.fromJson(item as Map<String, dynamic>))
+            .toList(),
+        date: DateTime.parse(json['date'] as String),
+        startTime: json['startTime'] as String,
+        durationMinutes: json['durationMinutes'] as int,
+        status: SessionStatus.values.byName(
+          json['status'] as String? ?? 'pending',
+        ),
+        location: json['location'] as String? ?? 'Bay 1',
+        notes: json['notes'] as String?,
+        sessionValue: (json['sessionValue'] as num?)?.toDouble() ?? 85.0,
+      );
 }
 
 class WorkoutTemplate {
@@ -419,4 +469,27 @@ class WorkoutTemplate {
     required this.difficulty,
     required this.exercises,
   });
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'title': title,
+        'description': description,
+        'focus': focus.name,
+        'durationMinutes': durationMinutes,
+        'difficulty': difficulty,
+        'exercises': exercises.map((exercise) => exercise.toJson()).toList(),
+      };
+
+  factory WorkoutTemplate.fromJson(Map<String, dynamic> json) =>
+      WorkoutTemplate(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        description: json['description'] as String,
+        focus: WorkoutType.values.byName(json['focus'] as String),
+        durationMinutes: json['durationMinutes'] as int,
+        difficulty: json['difficulty'] as String,
+        exercises: (json['exercises'] as List<dynamic>)
+            .map((item) => Exercise.fromJson(item as Map<String, dynamic>))
+            .toList(),
+      );
 }

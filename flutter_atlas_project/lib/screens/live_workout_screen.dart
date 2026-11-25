@@ -25,6 +25,7 @@ class LiveWorkoutScreen extends StatefulWidget {
 
 class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
   int _currentExerciseIndex = 0;
+  late final List<Exercise> _exercises;
   late double _currentWeightKg;
   int _currentReps = 10;
 
@@ -40,9 +41,12 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
   void initState() {
     super.initState();
     widget.session.status = SessionStatus.inProgress;
-    _currentWeightKg = widget.client.assignedExercises.isNotEmpty
-        ? widget.client.assignedExercises.first.targetWeightKg
-        : 80.0;
+    _exercises = widget.session.workoutExercises
+            ?.map((exercise) => exercise.copyWith(completedSets: 0))
+            .toList() ??
+        widget.client.assignedExercises;
+    _currentWeightKg =
+        _exercises.isNotEmpty ? _exercises.first.targetWeightKg : 80.0;
 
     _sessionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _elapsedSeconds++);
@@ -82,7 +86,7 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
   }
 
   void _completeSet() {
-    final exercises = widget.client.assignedExercises;
+    final exercises = _exercises;
     if (exercises.isEmpty) return;
 
     final currentEx = exercises[_currentExerciseIndex];
@@ -131,7 +135,7 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final exercises = widget.client.assignedExercises;
+    final exercises = _exercises;
 
     if (_isRestActive) {
       final double progress = _restSecondsRemaining / _restTotalSeconds;
@@ -316,7 +320,7 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
                         ),
                         child: Column(
                           children: [
-                            Text('WEIGHT', style: AppTypography.caption),
+                            const Text('WEIGHT', style: AppTypography.caption),
                             Text('${_currentWeightKg.toStringAsFixed(1)} kg',
                                 style: AppTypography.tabularDataMedium),
                             Row(
@@ -346,7 +350,7 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
                         ),
                         child: Column(
                           children: [
-                            Text('REPS', style: AppTypography.caption),
+                            const Text('REPS', style: AppTypography.caption),
                             Text('$_currentReps',
                                 style: AppTypography.tabularDataMedium),
                             Row(

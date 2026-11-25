@@ -299,7 +299,7 @@ class AdminOverviewScreen extends StatelessWidget {
                           color: AppTheme.secondaryText(isDark))),
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
-                    value: selectedClientId,
+                    initialValue: selectedClientId,
                     decoration: InputDecoration(
                       filled: true,
                       fillColor: isDark
@@ -325,7 +325,7 @@ class AdminOverviewScreen extends StatelessWidget {
                           color: AppTheme.secondaryText(isDark))),
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
-                    value: selectedPackageId,
+                    initialValue: selectedPackageId,
                     decoration: InputDecoration(
                       filled: true,
                       fillColor: isDark
@@ -508,7 +508,7 @@ class AdminOverviewScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   '₱${state.totalRecordedRevenue.toStringAsFixed(0)}',
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 36,
                     fontWeight: FontWeight.w900,
                     letterSpacing: -1.5,
