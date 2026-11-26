@@ -236,6 +236,8 @@ class Client {
   final String? restrictions;
   final String coachId;
   final String packageId;
+  final DateTime? startDate;
+  final DateTime? endDate;
   final bool isActive;
   final int totalSessionsPurchased;
   int remainingSessions;
@@ -258,6 +260,8 @@ class Client {
     this.restrictions,
     this.coachId = 'coach_alex',
     this.packageId = 'pkg_10',
+    this.startDate,
+    this.endDate,
     this.isActive = true,
     this.totalSessionsPurchased = 10,
     this.remainingSessions = 6,
@@ -283,6 +287,8 @@ class Client {
     String? restrictions,
     String? coachId,
     String? packageId,
+    DateTime? startDate,
+    DateTime? endDate,
     bool? isActive,
     int? totalSessionsPurchased,
     int? remainingSessions,
@@ -305,6 +311,8 @@ class Client {
       restrictions: restrictions ?? this.restrictions,
       coachId: coachId ?? this.coachId,
       packageId: packageId ?? this.packageId,
+      startDate: startDate ?? this.startDate,
+      endDate: endDate ?? this.endDate,
       isActive: isActive ?? this.isActive,
       totalSessionsPurchased:
           totalSessionsPurchased ?? this.totalSessionsPurchased,
@@ -332,6 +340,8 @@ class Client {
         'restrictions': restrictions,
         'coachId': coachId,
         'packageId': packageId,
+        'startDate': startDate?.toIso8601String(),
+        'endDate': endDate?.toIso8601String(),
         'isActive': isActive,
         'totalSessionsPurchased': totalSessionsPurchased,
         'remainingSessions': remainingSessions,
@@ -361,6 +371,12 @@ class Client {
         restrictions: json['restrictions'] as String?,
         coachId: json['coachId'] as String? ?? 'coach_alex',
         packageId: json['packageId'] as String? ?? 'pkg_10',
+        startDate: json['startDate'] == null
+            ? null
+            : DateTime.parse(json['startDate'] as String),
+        endDate: json['endDate'] == null
+            ? null
+            : DateTime.parse(json['endDate'] as String),
         isActive: json['isActive'] as bool? ?? true,
         totalSessionsPurchased: json['totalSessionsPurchased'] as int? ?? 10,
         remainingSessions: json['remainingSessions'] as int? ?? 6,

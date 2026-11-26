@@ -1,0 +1,456 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function gymPath(gymId) {
+      return /databases/$(database)/documents/gyms/$(gymId);
+    }
+
+    function clientPath(clientId) {
+      return /databases/$(database)/documents/clients/$(clientId);
+    }
+
+    function schedulePath(scheduleId) {
+      return /databases/$(database)/documents/schedules/$(scheduleId);
+    }
+
+    function hasProfile() {
+      return signedIn() && exists(userPath(request.auth.uid));
+    }
+
+    function myProfile() {
+      return get(userPath(request.auth.uid)).data;
+    }
+
+    function belongsToGym(gymId) {
+      return hasProfile() && myProfile().gymId == gymId;
+    }
+
+    function isGymAdmin(gymId) {
+      return belongsToGym(gymId) && myProfile().role == 'admin';
+    }
+
+    function isGymCoach(gymId) {
+      return belongsToGym(gymId) && myProfile().role == 'coach';
+    }
+
+    function ownerSignup(gymId, uid) {
+      let gym = getAfter(gymPath(gymId)).data;
+      let profile = getAfter(userPath(uid)).data;
+      return signedIn()
+          && uid == request.auth.uid
+          && gym.ownerUid == uid
+          && profile.gymId == gymId
+          && profile.role == 'admin';
+    }
+
+    function coachInGym(coachId, gymId) {
+      let path = userPath(coachId);
+      return exists(path)
+          && get(path).data.gymId == gymId
+          && get(path).data.role == 'coach'
+          && get(path).data.isActive == true;
+    }
+
+    function clientInGym(clientId, gymId) {
+      let path = clientPath(clientId);
+      return exists(path) && get(path).data.gymId == gymId;
+    }
+
+    function clientAssignedToCoach(clientId, gymId, coachId) {
+      let path = clientPath(clientId);
+      return exists(path)
+          && get(path).data.gymId == gymId
+          && get(path).data.assignedCoachId == coachId;
+    }
+
+    function validCoachClientCountUpdate(gymId, clientId) {
+      let sessionId = request.resource.data.lastCompletedSessionId;
+      let path = schedulePath(sessionId);
+      let beforeClient = resource.data;
+      let afterClient = getAfter(clientPath(clientId)).data;
+      return sessionId is string
+          && exists(path)
+          && existsAfter(path)
+          && get(path).data.gymId == gymId
+          && get(path).data.clientId == clientId
+          && get(path).data.coachId == request.auth.uid
+          && get(path).data.status != 'completed'
+          && getAfter(path).data.status == 'completed'
+          && afterClient.lastCompletedSessionId == sessionId
+          && afterClient.sessionsRemaining == (beforeClient.sessionsRemaining > 0
+              ? beforeClient.sessionsRemaining - 1
+              : 0)
+          && afterClient.completedSessionsCount
+              == beforeClient.completedSessionsCount + 1;
+    }
+
+    function validCoachScheduleCompletion(gymId) {
+      return request.resource.data.status != 'completed'
+          || validCoachClientCountUpdate(
+              gymId,
+              resource.data.clientId
+          );
+    }
+
+    function coachCreatedValidCommission(commission) {
+      let path = schedulePath(commission.sessionId);
+      let coach = myProfile();
+      let rate = coach.commissionRate;
+      return commission.sessionId is string
+          && exists(path)
+          && existsAfter(path)
+          && commission.coachId == request.auth.uid
+          && commission.gymId == coach.gymId
+          && commission.status == 'pending'
+          && commission.paymentId == null
+          && commission.createdAt is timestamp
+          && get(path).data.gymId == commission.gymId
+          && get(path).data.coachId == request.auth.uid
+          && getAfter(path).data.status == 'completed'
+          && clientAssignedToCoach(
+              get(path).data.clientId,
+              commission.gymId,
+              request.auth.uid
+          )
+          && commission.amount is number
+          && (coach.commissionType == 'fixedPerSession'
+              ? commission.amount == rate
+              : commission.amount == get(path).data.sessionValue * rate);
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn()
+          && (uid == request.auth.uid
+              || isGymAdmin(resource.data.gymId));
+      allow list: if isGymAdmin(resource.data.gymId);
+
+      // New owners create their Auth profile and gym together in one batch.
+      allow create: if (signedIn()
+              && uid == request.auth.uid
+              && request.resource.data.role == 'admin'
+              && ownerSignup(request.resource.data.gymId, uid))
+          || (request.resource.data.role == 'coach'
+              && isGymAdmin(request.resource.data.gymId)
+              && request.resource.data.isActive == true
+              && request.resource.data.commissionRate is number);
+
+      allow update: if (
+              isGymAdmin(resource.data.gymId)
+              && request.resource.data.gymId == resource.data.gymId
+              && request.resource.data.role == resource.data.role
+          ) || (
+              signedIn()
+              && uid == request.auth.uid
+              && belongsToGym(resource.data.gymId)
+              && request.resource.data.gymId == resource.data.gymId
+              && request.resource.data.role == resource.data.role
+              && request.resource.data.diff(resource.data)
+                  .affectedKeys()
+                  .hasOnly([
+                    'name',
+                    'phone',
+                    'photoUrl',
+                    'coachSpecialty',
+                    'certifications',
+                    'passwordChangeRequired'
+                  ])
+          );
+
+      allow delete: if isGymAdmin(resource.data.gymId)
+          && resource.data.role == 'coach';
+    }
+
+    match /gyms/{gymId} {
+      allow read: if belongsToGym(gymId);
+      allow create: if signedIn()
+          && request.resource.data.ownerUid == request.auth.uid
+          && ownerSignup(gymId, request.auth.uid);
+      allow update: if isGymAdmin(gymId)
+          && request.resource.data.ownerUid == resource.data.ownerUid;
+      allow delete: if false;
+
+      match /subscriptionPayments/{paymentId} {
+        allow read: if isGymAdmin(gymId);
+        allow create: if isGymAdmin(gymId)
+            && request.resource.data.gymId == gymId
+            && request.resource.data.amount is number
+            && request.resource.data.method is string
+            && request.resource.data.paidAt is timestamp
+            && request.resource.data.plan is string;
+        allow update: if isGymAdmin(gymId)
+            && request.resource.data.gymId == gymId;
+        allow delete: if isGymAdmin(gymId);
+      }
+    }
+
+    match /clients/{clientId} {
+      allow read: if isGymAdmin(resource.data.gymId)
+          || (isGymCoach(resource.data.gymId)
+              && resource.data.assignedCoachId == request.auth.uid);
+
+      allow create: if isGymAdmin(request.resource.data.gymId)
+          && request.resource.data.assignedCoachId is string
+          && coachInGym(
+              request.resource.data.assignedCoachId,
+              request.resource.data.gymId
+          );
+
+      allow update: if isGymAdmin(resource.data.gymId)
+          && request.resource.data.gymId == resource.data.gymId
+          && (request.resource.data.assignedCoachId == null
+              || coachInGym(
+                  request.resource.data.assignedCoachId,
+                  resource.data.gymId
+              ))
+          || (isGymCoach(resource.data.gymId)
+              && resource.data.assignedCoachId == request.auth.uid
+              && request.resource.data.gymId == resource.data.gymId
+              && request.resource.data.assignedCoachId
+                  == resource.data.assignedCoachId
+              && request.resource.data.diff(resource.data)
+                  .affectedKeys()
+                  .hasOnly([
+                    'sessionsRemaining',
+                    'completedSessionsCount',
+                    'lastCompletedSessionId'
+                  ])
+              && validCoachClientCountUpdate(resource.data.gymId, clientId));
+
+      allow delete: if isGymAdmin(resource.data.gymId);
+
+      match /progress/{entryId} {
+        allow read: if isGymAdmin(resource.data.gymId)
+            || (belongsToGym(resource.data.gymId)
+                && clientAssignedToCoach(
+                    clientId,
+                    resource.data.gymId,
+                    request.auth.uid
+                ));
+
+        allow create: if request.resource.data.gymId is string
+            && (isGymAdmin(request.resource.data.gymId)
+                || (isGymCoach(request.resource.data.gymId)
+                    && request.resource.data.recordedBy == request.auth.uid
+                    && clientAssignedToCoach(
+                        clientId,
+                        request.resource.data.gymId,
+                        request.auth.uid
+                    )));
+
+        allow update: if isGymAdmin(resource.data.gymId)
+            && request.resource.data.gymId == resource.data.gymId
+            || (belongsToGym(resource.data.gymId)
+                && clientAssignedToCoach(
+                    clientId,
+                    resource.data.gymId,
+                    request.auth.uid
+                )
+                && resource.data.recordedBy == request.auth.uid
+                && request.resource.data.recordedBy == request.auth.uid
+                && request.resource.data.gymId == resource.data.gymId);
+
+        allow delete: if isGymAdmin(resource.data.gymId)
+            || (belongsToGym(resource.data.gymId)
+                && clientAssignedToCoach(
+                    clientId,
+                    resource.data.gymId,
+                    request.auth.uid
+                )
+                && resource.data.recordedBy == request.auth.uid);
+      }
+
+      match /packageHistory/{historyId} {
+        allow read: if isGymAdmin(resource.data.gymId)
+            || (belongsToGym(resource.data.gymId)
+                && clientAssignedToCoach(
+                    clientId,
+                    resource.data.gymId,
+                    request.auth.uid
+                ));
+        allow create: if isGymAdmin(request.resource.data.gymId)
+            && request.resource.data.packageId is string
+            && request.resource.data.startDate is timestamp
+            && request.resource.data.endDate is timestamp
+            && request.resource.data.pricePaid is number
+            && clientInGym(clientId, request.resource.data.gymId);
+        allow update: if isGymAdmin(resource.data.gymId)
+            && request.resource.data.gymId == resource.data.gymId;
+        allow delete: if isGymAdmin(resource.data.gymId);
+      }
+    }
+
+    match /packages/{packageId} {
+      allow read: if belongsToGym(resource.data.gymId);
+      allow create: if isGymAdmin(request.resource.data.gymId)
+          && request.resource.data.name is string
+          && request.resource.data.price is number
+          && request.resource.data.durationDays is int
+          && request.resource.data.sessionsIncluded is int
+          && request.resource.data.isActive is bool;
+      allow update: if isGymAdmin(resource.data.gymId)
+          && request.resource.data.gymId == resource.data.gymId;
+      allow delete: if isGymAdmin(resource.data.gymId);
+    }
+
+    match /schedules/{scheduleId} {
+      allow read: if isGymAdmin(resource.data.gymId)
+          || (isGymCoach(resource.data.gymId)
+              && resource.data.coachId == request.auth.uid);
+
+      allow create: if isGymAdmin(request.resource.data.gymId)
+          && coachInGym(
+              request.resource.data.coachId,
+              request.resource.data.gymId
+          )
+          && clientAssignedToCoach(
+              request.resource.data.clientId,
+              request.resource.data.gymId,
+              request.resource.data.coachId
+          )
+          && request.resource.data.status in [
+            'scheduled', 'completed', 'cancelled', 'no_show'
+          ]
+          || (isGymCoach(request.resource.data.gymId)
+              && request.resource.data.coachId == request.auth.uid
+              && clientAssignedToCoach(
+                  request.resource.data.clientId,
+                  request.resource.data.gymId,
+                  request.auth.uid
+              )
+              && request.resource.data.status == 'scheduled');
+
+      allow update: if isGymAdmin(resource.data.gymId)
+          && request.resource.data.gymId == resource.data.gymId
+          || (isGymCoach(resource.data.gymId)
+              && resource.data.coachId == request.auth.uid
+              && request.resource.data.gymId == resource.data.gymId
+              && request.resource.data.coachId == resource.data.coachId
+              && request.resource.data.clientId == resource.data.clientId
+              && request.resource.data.diff(resource.data)
+                  .affectedKeys()
+                  .hasOnly([
+                    'startAt',
+                    'endAt',
+                    'status',
+                    'appStatus',
+                    'notes',
+                    'sessionExercises',
+                    'workoutType',
+                    'workoutProgramId',
+                    'workoutProgramTitle',
+                    'location',
+                    'sessionValue'
+                  ])
+              && request.resource.data.status in [
+                  'scheduled', 'completed', 'cancelled', 'no_show'
+              ]
+              && validCoachScheduleCompletion(
+                  resource.data.gymId
+              ));
+
+      allow delete: if isGymAdmin(resource.data.gymId)
+          || (isGymCoach(resource.data.gymId)
+              && resource.data.coachId == request.auth.uid
+              && resource.data.status != 'completed');
+    }
+
+    match /workoutPrograms/{programId} {
+      allow read: if isGymAdmin(resource.data.gymId)
+          || (isGymCoach(resource.data.gymId)
+              && resource.data.coachId == request.auth.uid);
+
+      allow create: if isGymAdmin(request.resource.data.gymId)
+          && coachInGym(
+              request.resource.data.coachId,
+              request.resource.data.gymId
+          )
+          || (isGymCoach(request.resource.data.gymId)
+              && request.resource.data.coachId == request.auth.uid
+              && (request.resource.data.clientId == ''
+                  || clientAssignedToCoach(
+                      request.resource.data.clientId,
+                      request.resource.data.gymId,
+                      request.auth.uid
+                  )));
+
+      allow update: if isGymAdmin(resource.data.gymId)
+          && request.resource.data.gymId == resource.data.gymId
+          || (isGymCoach(resource.data.gymId)
+              && resource.data.coachId == request.auth.uid
+              && request.resource.data.gymId == resource.data.gymId
+              && request.resource.data.coachId == resource.data.coachId
+              && (request.resource.data.clientId == ''
+                  || clientAssignedToCoach(
+                      request.resource.data.clientId,
+                      resource.data.gymId,
+                      request.auth.uid
+                  )));
+
+      allow delete: if isGymAdmin(resource.data.gymId)
+          || (isGymCoach(resource.data.gymId)
+              && resource.data.coachId == request.auth.uid);
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isGymAdmin(resource.data.gymId);
+      allow create: if isGymAdmin(request.resource.data.gymId)
+          && clientInGym(
+              request.resource.data.clientId,
+              request.resource.data.gymId
+          )
+          && (request.resource.data.coachId == null
+              || coachInGym(
+                  request.resource.data.coachId,
+                  request.resource.data.gymId
+              ))
+          && request.resource.data.amount is number
+          && request.resource.data.method is string
+          && request.resource.data.paidAt is timestamp
+          && request.resource.data.commissionAmount is number
+          && request.resource.data.status is string;
+      allow update: if isGymAdmin(resource.data.gymId)
+          && request.resource.data.gymId == resource.data.gymId;
+      allow delete: if isGymAdmin(resource.data.gymId);
+    }
+
+    match /commissions/{commissionId} {
+      allow read: if isGymAdmin(resource.data.gymId)
+          || (isGymCoach(resource.data.gymId)
+              && resource.data.coachId == request.auth.uid);
+
+      // Coach creation is held to admin-only until the session-completion
+      // commission write behavior is confirmed. Admins may create pending rows.
+      allow create: if isGymAdmin(request.resource.data.gymId)
+          && request.resource.data.amount is number
+          && request.resource.data.status == 'pending'
+          || (isGymCoach(request.resource.data.gymId)
+              && coachCreatedValidCommission(request.resource.data));
+
+      allow update: if isGymAdmin(resource.data.gymId)
+          && request.resource.data.gymId == resource.data.gymId
+          && request.resource.data.coachId == resource.data.coachId
+          && request.resource.data.sessionId == resource.data.sessionId
+          && request.resource.data.paymentId == resource.data.paymentId
+          && request.resource.data.amount == resource.data.amount
+          && request.resource.data.status in ['pending', 'approved', 'paid']
+          && request.resource.data.diff(resource.data)
+              .affectedKeys()
+              .hasOnly(['status', 'paidAt']);
+      allow delete: if isGymAdmin(resource.data.gymId);
+    }
+
+    // All collections not listed above are denied by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

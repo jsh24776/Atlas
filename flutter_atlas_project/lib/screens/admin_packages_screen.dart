@@ -437,7 +437,8 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
                             ),
                             Switch.adaptive(
                               value: pkg.isActive,
-                              activeColor: isDark ? Colors.white : Colors.black,
+                              activeThumbColor:
+                                  isDark ? Colors.white : Colors.black,
                               onChanged: (val) {
                                 widget.state.togglePackageActive(pkg.id);
                                 setState(() {});

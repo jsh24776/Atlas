@@ -85,7 +85,7 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
     });
   }
 
-  void _completeSet() {
+  Future<void> _completeSet() async {
     final exercises = _exercises;
     if (exercises.isEmpty) return;
 
@@ -97,7 +97,7 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
     final isLastEx = _currentExerciseIndex == exercises.length - 1;
 
     if (isExFinished && isLastEx) {
-      _finishWorkout();
+      await _finishWorkout();
       return;
     }
 
@@ -109,10 +109,15 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
     _startRestCountdown(currentEx.restSeconds);
   }
 
-  void _finishWorkout() {
+  Future<void> _finishWorkout() async {
     _sessionTimer?.cancel();
     _restTimer?.cancel();
-    widget.state.completeSessionAndDeduct(widget.session.id);
+    try {
+      await widget.state.completeSessionAndDeduct(widget.session.id);
+    } catch (error) {
+      debugPrint('Could not save the completed session: $error');
+    }
+    if (!mounted) return;
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(

@@ -1,0 +1,26 @@
+{
+  "firestore": {
+    "database": "(default)",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "atlas-gym-a95f1",
+          "appId": "1:332514753603:android:70b5d1247813ff383828f6",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "atlas-gym-a95f1",
+          "configurations": {
+            "android": "1:332514753603:android:70b5d1247813ff383828f6"
+          }
+        }
+      }
+    }
+  }
+}

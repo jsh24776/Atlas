@@ -1,10 +1,25 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-import '../data/client_roster_repository.dart';
-import '../data/mock_registration_repository.dart';
-import '../data/password_hasher.dart';
+import '../firebase_firestore.dart';
+import '../data/firestore_atlas_mappers.dart';
+import '../data/repositories/client_package_history_repository.dart';
+import '../data/repositories/client_progress_repository.dart';
+import '../data/repositories/clients_repository.dart';
+import '../data/repositories/commissions_repository.dart';
+import '../data/repositories/gyms_repository.dart';
+import '../data/repositories/packages_repository.dart';
+import '../data/repositories/payments_repository.dart';
+import '../data/repositories/schedules_repository.dart';
+import '../data/repositories/subscription_payments_repository.dart';
+import '../data/repositories/users_repository.dart';
+import '../data/repositories/workout_programs_repository.dart';
 import '../data/subscription_plan.dart';
-import '../data/training_repository.dart';
 import '../models/atlas_models.dart';
+import '../models/firestore_models.dart';
 import '../models/gym_account.dart';
 import '../models/subscription_payment.dart';
 
@@ -52,14 +67,54 @@ GymRecord _applySuccessfulPayment(
 }
 
 class AtlasState extends ChangeNotifier {
-  final MockRegistrationRepository _registrationRepository =
-      MockRegistrationRepository();
-  final ClientRosterRepository _clientRosterRepository =
-      ClientRosterRepository();
-  final TrainingRepository _trainingRepository = TrainingRepository();
+  AtlasState({
+    FirebaseAuth? auth,
+    FirebaseFirestore? firestore,
+  })  : _auth = auth ?? FirebaseAuth.instance,
+        _firestore = firestore ?? atlasFirestoreInstance(),
+        _usersRepository =
+            UsersRepository(firestore: firestore ?? atlasFirestoreInstance()),
+        _gymsRepository =
+            GymsRepository(firestore: firestore ?? atlasFirestoreInstance()),
+        _clientsRepository =
+            ClientsRepository(firestore: firestore ?? atlasFirestoreInstance()),
+        _packagesRepository = PackagesRepository(
+            firestore: firestore ?? atlasFirestoreInstance()),
+        _schedulesRepository = SchedulesRepository(
+            firestore: firestore ?? atlasFirestoreInstance()),
+        _workoutProgramsRepository = WorkoutProgramsRepository(
+            firestore: firestore ?? atlasFirestoreInstance()),
+        _clientProgressRepository = ClientProgressRepository(
+            firestore: firestore ?? atlasFirestoreInstance()),
+        _paymentsRepository = PaymentsRepository(
+            firestore: firestore ?? atlasFirestoreInstance()),
+        _commissionsRepository = CommissionsRepository(
+            firestore: firestore ?? atlasFirestoreInstance()),
+        _subscriptionPaymentsRepository = SubscriptionPaymentsRepository(
+            firestore: firestore ?? atlasFirestoreInstance()),
+        _packageHistoryRepository = ClientPackageHistoryRepository(
+            firestore: firestore ?? atlasFirestoreInstance());
+
+  final FirebaseAuth _auth;
+  final FirebaseFirestore _firestore;
+  final UsersRepository _usersRepository;
+  final GymsRepository _gymsRepository;
+  final ClientsRepository _clientsRepository;
+  final PackagesRepository _packagesRepository;
+  final SchedulesRepository _schedulesRepository;
+  final WorkoutProgramsRepository _workoutProgramsRepository;
+  final ClientProgressRepository _clientProgressRepository;
+  final PaymentsRepository _paymentsRepository;
+  final CommissionsRepository _commissionsRepository;
+  final SubscriptionPaymentsRepository _subscriptionPaymentsRepository;
+  final ClientPackageHistoryRepository _packageHistoryRepository;
+  final List<StreamSubscription<dynamic>> _dataSubscriptions = [];
+  final Map<String, StreamSubscription<List<ClientProgressDocument>>>
+      _progressSubscriptions = {};
+
   List<GymRecord> registeredGyms = [];
-  List<AtlasAccount> registeredAccounts = [];
   List<SubscriptionPaymentRecord> subscriptionPayments = [];
+  AtlasUserDocument? currentUserDocument;
   bool isInitialized = false;
   String? currentGymId;
   String? trialWelcomeGymId;
@@ -77,224 +132,17 @@ class AtlasState extends ChangeNotifier {
   int authSessionRevision = 0;
 
   bool get passwordChangeRequired {
-    final accountId = currentAccountId;
-    if (accountId == null) return false;
-    return registeredAccounts.any(
-      (account) =>
-          account.userId == accountId && account.passwordChangeRequired,
-    );
+    return currentUserDocument?.appData['passwordChangeRequired'] as bool? ??
+        false;
   }
 
   bool get hasCurrentAccount => currentAccountId != null;
 
-  // Coaches Database
-  final List<Coach> coaches = [
-    Coach(
-      id: 'coach_alex',
-      name: 'Alexander Vance',
-      email: 'alexander@atlas-performance.com',
-      phone: '+1 (415) 890-4412',
-      specialty: 'Head Strength & Biomechanics',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-      isActive: true,
-      commissionType: CommissionType.percentage,
-      commissionRate: 0.40, // 40%
-      joinedDate: DateTime(2023, 1, 15),
-      certifications: ['NSCA-CSCS', 'USAW Level 2', 'CPR/AED Pro'],
-    ),
-    Coach(
-      id: 'coach_elena',
-      name: 'Elena Rostova',
-      email: 'elena@atlas-performance.com',
-      phone: '+1 (415) 554-1882',
-      specialty: 'Olympic Weightlifting & Mobility',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=400&q=80',
-      isActive: true,
-      commissionType: CommissionType.percentage,
-      commissionRate: 0.45, // 45%
-      joinedDate: DateTime(2023, 4, 10),
-      certifications: ['USAW Senior Coach', 'FRC Mobility Spec'],
-    ),
-    Coach(
-      id: 'coach_marcus',
-      name: 'Marcus Hayes',
-      email: 'marcus.h@atlas-performance.com',
-      phone: '+1 (415) 762-1109',
-      specialty: 'Powerlifting & Axial Strength',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
-      isActive: true,
-      commissionType: CommissionType.fixedPerSession,
-      commissionRate: 500.0, // ₱500 per session
-      joinedDate: DateTime(2023, 8, 20),
-      certifications: ['USAPL Senior Referee', 'CSCS'],
-    ),
-    Coach(
-      id: 'coach_maya',
-      name: 'Maya Lin',
-      email: 'maya@atlas-performance.com',
-      phone: '+1 (415) 302-8819',
-      specialty: 'HYROX & Metabolic Conditioning',
-      avatarUrl:
-          'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80',
-      isActive: false, // Archived
-      commissionType: CommissionType.percentage,
-      commissionRate: 0.38,
-      joinedDate: DateTime(2022, 11, 1),
-      certifications: ['CrossFit L3', 'Precision Nutrition'],
-    ),
-  ];
-
-  // Session Packages
-  final List<SessionPackage> packages = [
-    const SessionPackage(
-      id: 'pkg_5',
-      title: '5-Session Starter Pack',
-      totalSessions: 5,
-      price: 450.0,
-      isActive: true,
-      description:
-          'Introductory 1-on-1 assessment, movement screen and foundational programming.',
-    ),
-    const SessionPackage(
-      id: 'pkg_10',
-      title: '10-Session Core Pack',
-      totalSessions: 10,
-      price: 800.0,
-      isActive: true,
-      description:
-          'Dedicated periodized training block with weekly biofeedback reviews.',
-    ),
-    const SessionPackage(
-      id: 'pkg_15',
-      title: '15-Session Pro Pack',
-      totalSessions: 15,
-      price: 1125.0,
-      isActive: true,
-      description:
-          'Comprehensive strength & performance peak protocol with load management.',
-    ),
-    const SessionPackage(
-      id: 'pkg_20',
-      title: '20-Session Elite Pack',
-      totalSessions: 20,
-      price: 1400.0,
-      isActive: true,
-      description:
-          'Full competitive preparation and dedicated biomechanics coaching.',
-    ),
-  ];
-
-  // Payment Records
-  final List<PaymentRecord> payments = [
-    PaymentRecord(
-      id: 'pay_1',
-      clientId: 'c1',
-      clientName: 'Marcus Vance',
-      packageId: 'pkg_10',
-      packageTitle: '10-Session Core Pack',
-      amount: 800.0,
-      status: PaymentStatus.paid,
-      date: DateTime.now().subtract(const Duration(days: 18)),
-      paymentMethod: 'Credit Card',
-    ),
-    PaymentRecord(
-      id: 'pay_2',
-      clientId: 'c2',
-      clientName: 'Elena Rostova',
-      packageId: 'pkg_20',
-      packageTitle: '20-Session Elite Pack',
-      amount: 1400.0,
-      status: PaymentStatus.paid,
-      date: DateTime.now().subtract(const Duration(days: 25)),
-      paymentMethod: 'Bank Wire',
-    ),
-    PaymentRecord(
-      id: 'pay_3',
-      clientId: 'c3',
-      clientName: 'David Chen',
-      packageId: 'pkg_10',
-      packageTitle: '10-Session Core Pack',
-      amount: 800.0,
-      status: PaymentStatus.paid,
-      date: DateTime.now().subtract(const Duration(days: 12)),
-      paymentMethod: 'Credit Card',
-    ),
-    PaymentRecord(
-      id: 'pay_4',
-      clientId: 'c4',
-      clientName: 'Sarah Jenkins',
-      packageId: 'pkg_5',
-      packageTitle: '5-Session Starter Pack',
-      amount: 450.0,
-      status: PaymentStatus.pending, // Pending renewal payment
-      date: DateTime.now().subtract(const Duration(days: 2)),
-      paymentMethod: 'Credit Card',
-    ),
-    PaymentRecord(
-      id: 'pay_5',
-      clientId: 'c5',
-      clientName: 'Liam O’Connor',
-      packageId: 'pkg_15',
-      packageTitle: '15-Session Pro Pack',
-      amount: 1125.0,
-      status: PaymentStatus.paid,
-      date: DateTime.now().subtract(const Duration(days: 5)),
-      paymentMethod: 'Bank Wire',
-    ),
-  ];
-
-  // Commission Records
-  final List<CommissionRecord> commissions = [
-    CommissionRecord(
-      id: 'comm_1',
-      coachId: 'coach_alex',
-      coachName: 'Alexander Vance',
-      sessionId: 's1',
-      clientName: 'Marcus Vance',
-      sessionRevenue: 80.0,
-      commissionAmount: 32.0, // 40% of 80
-      status: CommissionStatus.approved,
-      createdAt: DateTime.now().subtract(const Duration(days: 1)),
-    ),
-    CommissionRecord(
-      id: 'comm_2',
-      coachId: 'coach_alex',
-      coachName: 'Alexander Vance',
-      sessionId: 's2',
-      clientName: 'Elena Rostova',
-      sessionRevenue: 70.0,
-      commissionAmount: 28.0,
-      status: CommissionStatus.approved,
-      createdAt: DateTime.now().subtract(const Duration(days: 1)),
-    ),
-    CommissionRecord(
-      id: 'comm_3',
-      coachId: 'coach_elena',
-      coachName: 'Elena Rostova',
-      sessionId: 's3',
-      clientName: 'David Chen',
-      sessionRevenue: 80.0,
-      commissionAmount: 36.0, // 45% of 80
-      status: CommissionStatus.pending,
-      createdAt: DateTime.now(),
-    ),
-    CommissionRecord(
-      id: 'comm_4',
-      coachId: 'coach_marcus',
-      coachName: 'Marcus Hayes',
-      sessionId: 's_prev',
-      clientName: 'Liam O’Connor',
-      sessionRevenue: 75.0,
-      commissionAmount: 500.0, // Fixed ₱500
-      status: CommissionStatus.paid,
-      createdAt: DateTime.now().subtract(const Duration(days: 7)),
-      paidAt: DateTime.now().subtract(const Duration(days: 1)),
-    ),
-  ];
-
+  // Live data is filled from the active gym's Firestore snapshots.
+  final List<Coach> coaches = [];
+  final List<SessionPackage> packages = [];
+  final List<PaymentRecord> payments = [];
+  final List<CommissionRecord> commissions = [];
   // Clients Database
   final List<Client> clients = [];
 
@@ -304,49 +152,222 @@ class AtlasState extends ChangeNotifier {
 
   Future<void> initialize() async {
     if (isInitialized) return;
-    final data = await _registrationRepository.load();
-    final savedClients = await _clientRosterRepository.load();
-    clients
-      ..clear()
-      ..addAll(savedClients ?? const []);
-    await _clientRosterRepository.save(clients);
-    final trainingData = await _trainingRepository.load();
-    if (trainingData != null) {
-      templates
-        ..clear()
-        ..addAll(trainingData.workouts);
-      sessions
-        ..clear()
-        ..addAll(trainingData.sessions);
-    }
-    registeredGyms = data.gyms;
-    registeredAccounts = data.accounts;
-    subscriptionPayments = data.payments;
-    if (!registeredGyms.any((gym) => gym.gymId == 'demo_gym')) {
-      final now = DateTime.now();
-      registeredGyms = [
-        ...registeredGyms,
-        GymRecord(
-          gymId: 'demo_gym',
-          gymName: 'Atlas Demo Gym',
-          gymEmail: 'admin@atlas-gym.com',
-          contactNumber: '',
-          address: '',
-          ownerId: 'demo_owner',
-          createdAt: now,
-          trialStartDate: now,
-          trialEndDate: now.add(const Duration(days: 7)),
-        ),
-      ];
-    }
-    await _registrationRepository.save(
-      gyms: registeredGyms,
-      accounts: registeredAccounts,
-      payments: subscriptionPayments,
-    );
     isInitialized = true;
-    await refreshSubscriptionStatuses();
+    final user = _auth.currentUser;
+    if (user != null) await _restoreSession(user);
     notifyListeners();
+  }
+
+  Future<void> _restoreSession(User user) async {
+    final profile = await _usersRepository.get(user.uid);
+    if (profile == null ||
+        !profile.isActive ||
+        (profile.role != 'admin' && profile.role != 'coach')) {
+      await _auth.signOut();
+      return;
+    }
+    final gym = await _gymsRepository.get(profile.gymId);
+    if (gym == null) {
+      await _auth.signOut();
+      return;
+    }
+    await _activateSession(user, profile, gym);
+  }
+
+  Future<void> _activateSession(
+    User user,
+    AtlasUserDocument profile,
+    AtlasGymDocument gym, {
+    bool showTrialWelcome = false,
+  }) async {
+    await _cancelDataSubscriptions();
+    currentUserDocument = profile;
+    currentAccountId = user.uid;
+    currentGymId = profile.gymId;
+    currentRole = profile.role == 'admin' ? UserRole.admin : UserRole.coach;
+    currentCoachId = currentRole == UserRole.coach ? user.uid : user.uid;
+    isLoggedIn = true;
+    trialWelcomeGymId = showTrialWelcome ? profile.gymId : null;
+    registeredGyms = [gymFromDocument(gym)];
+    authSessionRevision++;
+    _startGymStreams(profile.gymId, user.uid);
+    notifyListeners();
+  }
+
+  void _startGymStreams(String gymId, String uid) {
+    void listen<T>(Stream<T> stream, void Function(T value) onValue) {
+      _dataSubscriptions.add(stream.listen(
+        onValue,
+        onError: (Object error, StackTrace stack) {
+          debugPrint('Firestore stream failed: $error');
+        },
+      ));
+    }
+
+    listen(_usersRepository.watch(uid), (profile) {
+      if (profile == null ||
+          !profile.isActive ||
+          (profile.role != 'admin' && profile.role != 'coach')) {
+        unawaited(_logout());
+        return;
+      }
+      currentUserDocument = profile;
+      notifyListeners();
+    });
+    listen(_gymsRepository.watch(gymId), (gym) {
+      if (gym == null) return;
+      registeredGyms = [gymFromDocument(gym)];
+      notifyListeners();
+    });
+    final usersStream = currentRole == UserRole.admin
+        ? _usersRepository.watchByGym(gymId)
+        : _usersRepository
+            .watch(uid)
+            .map((user) => user == null ? <AtlasUserDocument>[] : [user]);
+    listen(usersStream, (users) {
+      coaches
+        ..clear()
+        ..addAll(users
+            .where((user) => user.role == 'coach')
+            .map(coachFromUserDocument));
+      notifyListeners();
+    });
+    listen(
+      currentRole == UserRole.coach
+          ? _clientsRepository.watchAssignedToCoach(gymId, uid)
+          : _clientsRepository.watchByGym(gymId),
+      (documents) {
+        clients
+          ..clear()
+          ..addAll(documents.map(clientFromDocument));
+        _syncProgressStreams(documents, gymId);
+        _refreshSessionNames();
+        notifyListeners();
+      },
+    );
+    listen(_packagesRepository.watchByGym(gymId), (documents) {
+      packages
+        ..clear()
+        ..addAll(documents.map(packageFromDocument));
+      notifyListeners();
+    });
+    listen(
+      currentRole == UserRole.coach
+          ? _schedulesRepository.watchForCoach(gymId, uid)
+          : _schedulesRepository.watchByGym(gymId),
+      (documents) {
+        _scheduleDocuments = documents;
+        _refreshSessionNames();
+        notifyListeners();
+      },
+    );
+    listen(
+      currentRole == UserRole.coach
+          ? _workoutProgramsRepository.watchForCoach(gymId, uid)
+          : _workoutProgramsRepository.watchByGym(gymId),
+      (documents) {
+        templates
+          ..clear()
+          ..addAll(documents.map(workoutFromDocument));
+        notifyListeners();
+      },
+    );
+    listen(
+      currentRole == UserRole.coach
+          ? _commissionsRepository.watchForCoach(gymId, uid)
+          : _commissionsRepository.watchByGym(gymId),
+      (documents) {
+        commissions
+          ..clear()
+          ..addAll(documents.map(commissionFromDocument));
+        notifyListeners();
+      },
+    );
+    if (currentRole == UserRole.admin) {
+      listen(_paymentsRepository.watchByGym(gymId), (documents) {
+        payments
+          ..clear()
+          ..addAll(documents.map(paymentFromDocument));
+        notifyListeners();
+      });
+      listen(_subscriptionPaymentsRepository.watchForGym(gymId), (documents) {
+        subscriptionPayments
+          ..clear()
+          ..addAll(documents.map(subscriptionPaymentFromDocument));
+        notifyListeners();
+      });
+    }
+  }
+
+  List<AtlasScheduleDocument> _scheduleDocuments = [];
+
+  void _refreshSessionNames() {
+    sessions = _scheduleDocuments.map((schedule) {
+      final clientName = clients
+          .where((client) => client.id == schedule.clientId)
+          .map((client) => client.name)
+          .firstOrNull;
+      return sessionFromDocument(schedule, clientName: clientName ?? '');
+    }).toList();
+  }
+
+  void _syncProgressStreams(
+    List<AtlasClientDocument> documents,
+    String gymId,
+  ) {
+    final liveIds = documents.map((doc) => doc.id).toSet();
+    for (final id in _progressSubscriptions.keys.toList()) {
+      if (!liveIds.contains(id)) {
+        unawaited(_progressSubscriptions.remove(id)?.cancel());
+      }
+    }
+    for (final document in documents) {
+      if (_progressSubscriptions.containsKey(document.id)) continue;
+      _progressSubscriptions[document.id] =
+          _clientProgressRepository.watchForClient(document.id, gymId).listen(
+        (entries) {
+          final index =
+              clients.indexWhere((client) => client.id == document.id);
+          if (index == -1) return;
+          clients[index] = clients[index].copyWith(
+            weightHistory: entries
+                .map((entry) => WeightLog(
+                      date: entry.date,
+                      weightKg: entry.weight.toDouble(),
+                    ))
+                .toList(),
+          );
+          notifyListeners();
+        },
+        onError: (Object error) =>
+            debugPrint('Client progress stream failed: $error'),
+      );
+    }
+  }
+
+  Future<void> _cancelDataSubscriptions() async {
+    for (final subscription in _dataSubscriptions) {
+      await subscription.cancel();
+    }
+    _dataSubscriptions.clear();
+    for (final subscription in _progressSubscriptions.values) {
+      await subscription.cancel();
+    }
+    _progressSubscriptions.clear();
+  }
+
+  void _clearGymData() {
+    registeredGyms.clear();
+    subscriptionPayments.clear();
+    currentUserDocument = null;
+    coaches.clear();
+    packages.clear();
+    payments.clear();
+    commissions.clear();
+    clients.clear();
+    templates.clear();
+    sessions.clear();
+    _scheduleDocuments.clear();
   }
 
   SubscriptionStatus subscriptionStatusFor(
@@ -415,12 +436,13 @@ class AtlasState extends ChangeNotifier {
       return gym;
     }).toList();
     if (!changed) return;
-    await _registrationRepository.save(
-      gyms: updatedGyms,
-      accounts: registeredAccounts,
-      payments: subscriptionPayments,
-    );
     registeredGyms = updatedGyms;
+    for (final gym in updatedGyms) {
+      final wasExpired = gym.subscriptionStatus == SubscriptionStatus.expired;
+      if (wasExpired) {
+        await _gymsRepository.update(gymToDocument(gym));
+      }
+    }
     notifyListeners();
   }
 
@@ -441,60 +463,88 @@ class AtlasState extends ChangeNotifier {
       throw StateError('Registration data has not been initialized.');
     }
     final normalizedEmail = ownerEmail.trim().toLowerCase();
-    if (normalizedEmail == 'admin@atlas-gym.com' ||
-        normalizedEmail == 'coach@atlas-gym.com' ||
-        registeredAccounts.any(
-          (account) => account.email.toLowerCase() == normalizedEmail,
-        )) {
-      throw ArgumentError('An account already uses this email address.');
+    try {
+      final credential = await _auth.createUserWithEmailAndPassword(
+        email: normalizedEmail,
+        password: password,
+      );
+      final user = credential.user;
+      if (user == null) {
+        throw StateError('Firebase did not return the new user.');
+      }
+      final now = DateTime.now();
+      final gymId = _firestore.collection('gyms').doc().id;
+      final gymDoc = AtlasGymDocument(
+        id: gymId,
+        name: gymName.trim(),
+        ownerUid: user.uid,
+        subscriptionPlan: AtlasMonthlyPlan.id,
+        subscriptionStatus: 'trial',
+        trialStartedAt: now,
+        trialEndsAt: now.add(const Duration(days: 7)),
+        appData: {
+          'gymEmail': gymEmail.trim(),
+          'contactNumber': gymContactNumber.trim(),
+          'address': gymAddress.trim(),
+          'gymType': gymType?.trim().isEmpty ?? true ? null : gymType?.trim(),
+        },
+      );
+      final userDoc = AtlasUserDocument(
+        id: user.uid,
+        name: ownerName.trim(),
+        email: normalizedEmail,
+        phone: ownerContactNumber.trim(),
+        role: 'admin',
+        gymId: gymId,
+        isActive: true,
+        photoUrl: null,
+        appData: {
+          if (ownerUsername?.trim().isNotEmpty ?? false)
+            'username': ownerUsername!.trim(),
+        },
+      );
+      final batch = _firestore.batch();
+      batch.set(_firestore.collection('gyms').doc(gymId), {
+        ...gymDoc.toMap(),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      batch.set(_firestore.collection('users').doc(user.uid), {
+        ...userDoc.toMap(),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      try {
+        await batch.commit();
+      } on FirebaseException catch (error) {
+        try {
+          await user.delete();
+        } on FirebaseAuthException {
+          await _auth.signOut();
+        }
+        throw StateError(error.message ?? 'Could not save the gym profile.');
+      }
+      final gymRecord = gymFromDocument(gymDoc);
+      registeredGyms = [gymRecord];
+      await _activateSession(
+        user,
+        userDoc,
+        gymDoc,
+        showTrialWelcome: true,
+      );
+      // Firebase Storage is disabled; the selected logo remains local-only.
+    } on FirebaseAuthException catch (error) {
+      if (error.code == 'email-already-in-use') {
+        throw ArgumentError('An account already uses this email address.');
+      }
+      if (error.code == 'weak-password') {
+        throw ArgumentError('Use a stronger password.');
+      }
+      if (error.code == 'invalid-email') {
+        throw ArgumentError('Enter a valid email address.');
+      }
+      throw StateError(error.message ?? 'Could not register this gym.');
+    } on FirebaseException catch (error) {
+      throw StateError(error.message ?? 'Could not save the gym profile.');
     }
-
-    final now = DateTime.now();
-    final id = now.microsecondsSinceEpoch.toString();
-    final gymId = 'gym_$id';
-    final ownerId = 'owner_$id';
-    final salt = createPasswordSalt();
-    final gym = GymRecord(
-      gymId: gymId,
-      gymName: gymName.trim(),
-      gymEmail: gymEmail.trim(),
-      contactNumber: gymContactNumber.trim(),
-      address: gymAddress.trim(),
-      gymType: gymType?.trim().isEmpty ?? true ? null : gymType?.trim(),
-      logoPath: gymLogoPath,
-      ownerId: ownerId,
-      createdAt: now,
-      trialStartDate: now,
-      trialEndDate: now.add(const Duration(days: 7)),
-    );
-    final owner = AtlasAccount(
-      userId: ownerId,
-      fullName: ownerName.trim(),
-      email: normalizedEmail,
-      username:
-          ownerUsername?.trim().isEmpty ?? true ? null : ownerUsername?.trim(),
-      contactNumber: ownerContactNumber.trim(),
-      role: UserRole.admin,
-      gymId: gymId,
-      passwordSalt: salt,
-      passwordHash: hashPassword(salt, password),
-    );
-    final gyms = [...registeredGyms, gym];
-    final accounts = [...registeredAccounts, owner];
-    await _registrationRepository.save(
-      gyms: gyms,
-      accounts: accounts,
-      payments: subscriptionPayments,
-    );
-    registeredGyms = gyms;
-    registeredAccounts = accounts;
-    currentAccountId = owner.userId;
-    currentGymId = gymId;
-    currentRole = UserRole.admin;
-    isLoggedIn = true;
-    trialWelcomeGymId = gymId;
-    authSessionRevision++;
-    notifyListeners();
   }
 
   Future<SubscriptionPaymentRecord> recordSubscriptionPayment({
@@ -556,18 +606,18 @@ class AtlasState extends ChangeNotifier {
           item,
       };
     }).toList();
-    await _registrationRepository.save(
-      gyms: gyms,
-      accounts: registeredAccounts,
-      payments: payments,
+    await _subscriptionPaymentsRepository.create(
+      gymId,
+      subscriptionPaymentToDocument(payment),
     );
+    for (final updatedGym in gyms.where((item) => item.gymId == gymId)) {
+      await _gymsRepository.update(gymToDocument(updatedGym));
+    }
     registeredGyms = gyms;
     subscriptionPayments = payments;
     notifyListeners();
     return payment;
   }
-
-  AtlasState();
 
   // --- Calculated Statistics & Real Metrics (Zero Hardcoding) ---
   int get totalCoaches => coaches.length;
@@ -587,36 +637,47 @@ class AtlasState extends ChangeNotifier {
       sessions.where((s) => s.status == SessionStatus.completed).length;
   int get totalRemainingClientSessions => clients
       .where((c) => c.isActive)
-      .fold(0, (sum, c) => sum + c.remainingSessions);
+      .fold(0, (total, c) => total + c.remainingSessions);
 
   double get totalRecordedRevenue => payments
       .where((p) => p.status == PaymentStatus.paid)
-      .fold(0.0, (sum, p) => sum + p.amount);
+      .fold(0.0, (total, p) => total + p.amount);
 
   double get pendingPayments => payments
       .where((p) => p.status == PaymentStatus.pending)
-      .fold(0.0, (sum, p) => sum + p.amount);
+      .fold(0.0, (total, p) => total + p.amount);
 
   double get totalCoachCommissions =>
-      commissions.fold(0.0, (sum, c) => sum + c.commissionAmount);
+      commissions.fold(0.0, (total, c) => total + c.commissionAmount);
 
   double get approvedCommissions => commissions
       .where((c) => c.status == CommissionStatus.approved)
-      .fold(0.0, (sum, c) => sum + c.commissionAmount);
+      .fold(0.0, (total, c) => total + c.commissionAmount);
 
   double get pendingCommissions => commissions
       .where((c) => c.status == CommissionStatus.pending)
-      .fold(0.0, (sum, c) => sum + c.commissionAmount);
+      .fold(0.0, (total, c) => total + c.commissionAmount);
 
   double get paidCommissions => commissions
       .where((c) => c.status == CommissionStatus.paid)
-      .fold(0.0, (sum, c) => sum + c.commissionAmount);
+      .fold(0.0, (total, c) => total + c.commissionAmount);
 
   double get gymRevenueShare => totalRecordedRevenue - totalCoachCommissions;
 
   // Active Coach Helper
-  Coach get activeCoach => coaches.firstWhere((c) => c.id == currentCoachId,
-      orElse: () => coaches.first);
+  Coach get activeCoach => coaches.firstWhere(
+        (c) => c.id == currentCoachId,
+        orElse: () =>
+            coaches.firstOrNull ??
+            Coach(
+              id: currentAccountId ?? '',
+              name: currentUserDocument?.name ?? 'Coach',
+              email: currentUserDocument?.email ?? '',
+              phone: currentUserDocument?.phone ?? '',
+              specialty: 'Personal Trainer',
+              joinedDate: currentUserDocument?.createdAt ?? DateTime.now(),
+            ),
+      );
 
   String get coachName => activeCoach.name;
   String get coachSpecialty => activeCoach.specialty;
@@ -669,72 +730,41 @@ class AtlasState extends ChangeNotifier {
 
   double get currentCoachTotalEarned => commissions
       .where((c) => c.coachId == currentCoachId)
-      .fold(0.0, (sum, c) => sum + c.commissionAmount);
+      .fold(0.0, (total, c) => total + c.commissionAmount);
 
   double get currentCoachPendingPayout => commissions
       .where((c) =>
           c.coachId == currentCoachId && c.status == CommissionStatus.pending)
-      .fold(0.0, (sum, c) => sum + c.commissionAmount);
+      .fold(0.0, (total, c) => total + c.commissionAmount);
 
-  // --- Mock authentication ---
+  // --- Firebase authentication ---
   Future<bool> login(String email, String password) async {
-    await refreshSubscriptionStatuses();
-    final normalizedEmail = email.trim().toLowerCase();
-    final UserRole? role;
-    final String gymId;
-    AtlasAccount? authenticatedAccount;
-    if (normalizedEmail == 'admin@atlas-gym.com' && password == 'admin123') {
-      role = UserRole.admin;
-      gymId = 'demo_gym';
-    } else if (normalizedEmail == 'coach@atlas-gym.com' &&
-        password == 'coach123') {
-      role = UserRole.coach;
-      gymId = 'demo_gym';
-    } else {
-      final account = registeredAccounts.cast<AtlasAccount?>().firstWhere(
-            (item) => item?.email == normalizedEmail,
-            orElse: () => null,
-          );
-      if (account == null ||
-          !account.isActive ||
-          hashPassword(account.passwordSalt, password) !=
-              account.passwordHash) {
+    try {
+      final credential = await _auth.signInWithEmailAndPassword(
+        email: email.trim().toLowerCase(),
+        password: password,
+      );
+      final user = credential.user;
+      if (user == null) return false;
+      final profile = await _usersRepository.get(user.uid);
+      if (profile == null ||
+          !profile.isActive ||
+          (profile.role != 'admin' && profile.role != 'coach')) {
+        await _auth.signOut();
         return false;
       }
-      role = account.role;
-      gymId = account.gymId;
-      authenticatedAccount = account;
-    }
-
-    isLoggedIn = true;
-    currentRole = role;
-    currentGymId = gymId;
-    trialWelcomeGymId = null;
-    currentAccountId = authenticatedAccount?.userId;
-    currentCoachId = role == UserRole.coach
-        ? authenticatedAccount?.userId ?? 'coach_alex'
-        : 'coach_alex';
-    final account = authenticatedAccount;
-    if (role == UserRole.coach && account != null) {
-      final coachExists = coaches.any((coach) => coach.id == account.userId);
-      if (!coachExists) {
-        coaches.insert(
-          0,
-          Coach(
-            id: account.userId,
-            name: account.fullName,
-            email: account.email,
-            phone: account.contactNumber,
-            specialty: account.coachSpecialty ?? 'Personal Trainer',
-            avatarUrl: account.avatarUrl,
-            joinedDate: DateTime.now(),
-          ),
-        );
+      final gym = await _gymsRepository.get(profile.gymId);
+      if (gym == null) {
+        await _auth.signOut();
+        return false;
       }
+      await _activateSession(user, profile, gym);
+      return true;
+    } on FirebaseAuthException {
+      return false;
+    } on FirebaseException {
+      return false;
     }
-    authSessionRevision++;
-    notifyListeners();
-    return true;
   }
 
   Future<bool> changeCurrentAccountPassword({
@@ -744,44 +774,67 @@ class AtlasState extends ChangeNotifier {
     final accountId = currentAccountId;
     if (accountId == null || newPassword.trim().length < 8) return false;
 
-    final accountIndex =
-        registeredAccounts.indexWhere((item) => item.userId == accountId);
-    if (accountIndex == -1) return false;
-    final account = registeredAccounts[accountIndex];
-    if (!account.passwordChangeRequired &&
-        (currentPassword == null ||
-            hashPassword(account.passwordSalt, currentPassword) !=
-                account.passwordHash)) {
+    final authUser = _auth.currentUser;
+    final profile = currentUserDocument;
+    if (authUser == null || profile == null || authUser.uid != accountId) {
       return false;
     }
-
-    final salt = createPasswordSalt();
-    final updatedAccount = account.copyWith(
-      passwordSalt: salt,
-      passwordHash: hashPassword(salt, newPassword),
-      passwordChangeRequired: false,
+    final requiredChange = passwordChangeRequired;
+    try {
+      if (!requiredChange) {
+        if (currentPassword == null || authUser.email == null) return false;
+        final credential = EmailAuthProvider.credential(
+          email: authUser.email!,
+          password: currentPassword,
+        );
+        await authUser.reauthenticateWithCredential(credential);
+      }
+      await authUser.updatePassword(newPassword);
+    } on FirebaseAuthException catch (error) {
+      if (error.code == 'wrong-password' ||
+          error.code == 'invalid-credential') {
+        return false;
+      }
+      throw StateError(
+          error.message ?? 'Firebase Auth could not update the password.');
+    }
+    final updatedProfile = AtlasUserDocument(
+      id: profile.id,
+      name: profile.name,
+      email: profile.email,
+      phone: profile.phone,
+      role: profile.role,
+      gymId: profile.gymId,
+      isActive: profile.isActive,
+      commissionRate: profile.commissionRate,
+      photoUrl: profile.photoUrl,
+      createdAt: profile.createdAt,
+      appData: {...profile.appData, 'passwordChangeRequired': false},
     );
-    final accounts = [...registeredAccounts];
-    accounts[accountIndex] = updatedAccount;
-    await _registrationRepository.save(
-      gyms: registeredGyms,
-      accounts: accounts,
-      payments: subscriptionPayments,
-    );
-    registeredAccounts = accounts;
+    await _usersRepository.update(updatedProfile);
+    currentUserDocument = updatedProfile;
     authSessionRevision++;
     notifyListeners();
     return true;
   }
 
-  void logout() {
-    isLoggedIn = false;
-    currentRole = null;
-    currentGymId = null;
-    trialWelcomeGymId = null;
-    currentAccountId = null;
-    authSessionRevision++;
-    notifyListeners();
+  void logout() => unawaited(_logout());
+
+  Future<void> _logout() async {
+    await _cancelDataSubscriptions();
+    try {
+      await _auth.signOut();
+    } finally {
+      _clearGymData();
+      isLoggedIn = false;
+      currentRole = null;
+      currentGymId = null;
+      trialWelcomeGymId = null;
+      currentAccountId = null;
+      currentCoachId = '';
+      authSessionRevision++;
+      notifyListeners();
+    }
   }
 
   void dismissTrialWelcome() {
@@ -820,9 +873,6 @@ class AtlasState extends ChangeNotifier {
         normalizedEmail.isEmpty ||
         !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(normalizedEmail) ||
         temporaryPassword.trim().length < 8 ||
-        registeredAccounts.any(
-          (account) => account.email.toLowerCase() == normalizedEmail,
-        ) ||
         coaches.any(
           (existing) =>
               existing.email.toLowerCase() == normalizedEmail ||
@@ -831,28 +881,50 @@ class AtlasState extends ChangeNotifier {
       return false;
     }
 
-    final salt = createPasswordSalt();
-    final account = AtlasAccount(
-      userId: coach.id,
-      fullName: coach.name,
-      email: normalizedEmail,
-      contactNumber: coach.phone,
-      coachSpecialty: coach.specialty,
-      avatarUrl: coach.avatarUrl,
-      role: UserRole.coach,
-      gymId: gymId,
-      passwordChangeRequired: true,
-      passwordSalt: salt,
-      passwordHash: hashPassword(salt, temporaryPassword),
-    );
-    final accounts = [...registeredAccounts, account];
-    await _registrationRepository.save(
-      gyms: registeredGyms,
-      accounts: accounts,
-      payments: subscriptionPayments,
-    );
-    registeredAccounts = accounts;
-    coaches.insert(0, coach);
+    try {
+      // Use a second Firebase app because creating a coach in the primary Auth
+      // instance would replace the administrator's signed-in account.
+      final secondary =
+          Firebase.apps.where((app) => app.name == 'secondary').firstOrNull ??
+              await Firebase.initializeApp(
+                name: 'secondary',
+                options: Firebase.app().options,
+              );
+      final secondaryAuth = FirebaseAuth.instanceFor(app: secondary);
+      final credential = await secondaryAuth.createUserWithEmailAndPassword(
+        email: normalizedEmail,
+        password: temporaryPassword,
+      );
+      final uid = credential.user?.uid;
+      if (uid == null) {
+        throw StateError('Firebase did not return a coach user.');
+      }
+      await secondaryAuth.signOut();
+      final persistedCoach = coach.copyWith(id: uid, email: normalizedEmail);
+      try {
+        await _usersRepository.create(coachToUserDocument(
+          coach: persistedCoach,
+          gymId: gymId,
+          uid: uid,
+          passwordChangeRequired: true,
+        ));
+      } on FirebaseException {
+        try {
+          final cleanup = await secondaryAuth.signInWithEmailAndPassword(
+            email: normalizedEmail,
+            password: temporaryPassword,
+          );
+          await cleanup.user?.delete();
+          await secondaryAuth.signOut();
+        } on FirebaseAuthException {
+          // The primary administrator remains signed in even if cleanup fails.
+        }
+        rethrow;
+      }
+    } on FirebaseAuthException catch (error) {
+      if (error.code == 'email-already-in-use') return false;
+      throw StateError(error.message ?? 'Could not create the coach account.');
+    }
     notifyListeners();
     return true;
   }
@@ -861,22 +933,23 @@ class AtlasState extends ChangeNotifier {
     final index = coaches.indexWhere((c) => c.id == coachId);
     if (index != -1) {
       final current = coaches[index];
-      final updatedCoach = current.copyWith(isActive: !current.isActive);
-      final accountIndex =
-          registeredAccounts.indexWhere((item) => item.userId == coachId);
-      if (accountIndex != -1) {
-        final accounts = [...registeredAccounts];
-        accounts[accountIndex] = accounts[accountIndex].copyWith(
-          isActive: updatedCoach.isActive,
-        );
-        await _registrationRepository.save(
-          gyms: registeredGyms,
-          accounts: accounts,
-          payments: subscriptionPayments,
-        );
-        registeredAccounts = accounts;
-      }
-      coaches[index] = updatedCoach;
+      final profile = await _usersRepository.get(coachId);
+      if (profile == null) return;
+      final updated = AtlasUserDocument(
+        id: profile.id,
+        name: profile.name,
+        email: profile.email,
+        phone: profile.phone,
+        role: profile.role,
+        gymId: profile.gymId,
+        isActive: !current.isActive,
+        commissionRate: profile.commissionRate,
+        photoUrl: profile.photoUrl,
+        createdAt: profile.createdAt,
+        appData: profile.appData,
+      );
+      await _usersRepository.update(updated);
+      coaches[index] = current.copyWith(isActive: updated.isActive);
       notifyListeners();
     }
   }
@@ -895,12 +968,11 @@ class AtlasState extends ChangeNotifier {
     if (index == -1) {
       throw ArgumentError.value(clientId, 'clientId', 'Unknown client');
     }
-    final updatedClients = [...clients];
-    updatedClients[index] = updatedClients[index].copyWith(coachId: newCoachId);
-    await _clientRosterRepository.save(updatedClients);
-    clients
-      ..clear()
-      ..addAll(updatedClients);
+    final updatedClient = clients[index].copyWith(coachId: newCoachId);
+    await _clientsRepository.update(
+      clientToDocument(updatedClient, currentGymId!),
+    );
+    clients[index] = updatedClient;
     notifyListeners();
   }
 
@@ -919,12 +991,28 @@ class AtlasState extends ChangeNotifier {
         'Unknown client',
       );
     }
-    final updatedClients = [...clients];
-    updatedClients[index] = updatedClient;
-    await _clientRosterRepository.save(updatedClients);
-    clients
-      ..clear()
-      ..addAll(updatedClients);
+    final knownLogs = clients[index]
+        .weightHistory
+        .map((log) => '${log.date.microsecondsSinceEpoch}:${log.weightKg}')
+        .toSet();
+    for (final log in updatedClient.weightHistory) {
+      final signature = '${log.date.microsecondsSinceEpoch}:${log.weightKg}';
+      if (knownLogs.contains(signature)) continue;
+      await _clientProgressRepository.create(
+        updatedClient.id,
+        ClientProgressDocument(
+          id: '',
+          gymId: currentGymId!,
+          date: log.date,
+          weight: log.weightKg,
+          recordedBy: currentAccountId!,
+        ),
+      );
+    }
+    await _clientsRepository.update(
+      clientToDocument(updatedClient, currentGymId!),
+    );
+    clients[index] = updatedClient;
     notifyListeners();
   }
 
@@ -935,12 +1023,11 @@ class AtlasState extends ChangeNotifier {
     if (index == -1) {
       throw ArgumentError.value(clientId, 'clientId', 'Unknown client');
     }
-    final updatedClients = [...clients];
-    updatedClients[index] = updatedClients[index].copyWith(isActive: isActive);
-    await _clientRosterRepository.save(updatedClients);
-    clients
-      ..clear()
-      ..addAll(updatedClients);
+    final updatedClient = clients[index].copyWith(isActive: isActive);
+    await _clientsRepository.update(
+      clientToDocument(updatedClient, currentGymId!),
+    );
+    clients[index] = updatedClient;
     notifyListeners();
   }
 
@@ -950,112 +1037,184 @@ class AtlasState extends ChangeNotifier {
     }
   }
 
-  void addPackage(SessionPackage package) {
-    packages.add(package);
-    notifyListeners();
+  Future<void> addPackage(SessionPackage package) async {
+    final gymId = currentGymId;
+    if (gymId == null || currentRole != UserRole.admin) {
+      throw StateError('Only a gym administrator can manage packages.');
+    }
+    await _packagesRepository.create(packageToDocument(package, gymId));
   }
 
-  void togglePackageActive(String packageId) {
+  Future<void> togglePackageActive(String packageId) async {
+    if (currentRole != UserRole.admin) {
+      throw StateError('Only a gym administrator can manage packages.');
+    }
     final index = packages.indexWhere((p) => p.id == packageId);
     if (index != -1) {
       final current = packages[index];
-      packages[index] = SessionPackage(
-        id: current.id,
-        title: current.title,
-        totalSessions: current.totalSessions,
-        price: current.price,
-        description: current.description,
-        isActive: !current.isActive,
+      await _packagesRepository.update(
+        packageToDocument(
+          SessionPackage(
+            id: current.id,
+            title: current.title,
+            totalSessions: current.totalSessions,
+            price: current.price,
+            description: current.description,
+            isActive: !current.isActive,
+          ),
+          currentGymId!,
+        ),
       );
-      notifyListeners();
     }
   }
 
-  void recordPayment(PaymentRecord payment) {
-    payments.insert(0, payment);
-    // If paid, credit client's sessions
+  Future<void> recordPayment(PaymentRecord payment) async {
+    if (currentRole != UserRole.admin || currentGymId == null) {
+      throw StateError('Only a gym administrator can record payments.');
+    }
+    final clientIndex = clients.indexWhere((c) => c.id == payment.clientId);
+    if (clientIndex == -1) throw StateError('Choose a client in this gym.');
+    final client = clients[clientIndex];
+    final package =
+        packages.where((p) => p.id == payment.packageId).firstOrNull;
+    if (package == null) throw StateError('Choose an active package.');
+    final coach = coaches.where((c) => c.id == client.coachId).firstOrNull;
+    final commissionAmount = coach == null
+        ? 0.0
+        : coach.commissionType == CommissionType.percentage
+            ? payment.amount * coach.commissionRate
+            : coach.commissionRate;
+    final paymentDocument = paymentToDocument(
+      payment,
+      gymId: currentGymId!,
+      coachId: client.coachId,
+      commissionAmount: commissionAmount,
+    );
+    final batch = _firestore.batch();
+    final paymentRef = _firestore.collection('payments').doc(payment.id);
+    batch.set(paymentRef, paymentDocument.toMap());
     if (payment.status == PaymentStatus.paid) {
-      final clientIndex = clients.indexWhere((c) => c.id == payment.clientId);
-      if (clientIndex != -1) {
-        final client = clients[clientIndex];
-        final package = packages.firstWhere((p) => p.id == payment.packageId,
-            orElse: () => packages.first);
-        clients[clientIndex] = client.copyWith(
-          packageId: package.id,
-          totalSessionsPurchased:
-              client.totalSessionsPurchased + package.totalSessions,
-          remainingSessions: client.remainingSessions + package.totalSessions,
-          paymentStatus: PaymentStatus.paid,
-        );
-      }
+      final updatedClient = client.copyWith(
+        packageId: package.id,
+        totalSessionsPurchased:
+            client.totalSessionsPurchased + package.totalSessions,
+        remainingSessions: client.remainingSessions + package.totalSessions,
+        paymentStatus: PaymentStatus.paid,
+      );
+      final clientData = clientToDocument(updatedClient, currentGymId!).toMap()
+        ..remove('createdAt');
+      batch.update(_firestore.collection('clients').doc(client.id), clientData);
+      final history = ClientPackageHistoryDocument(
+        id: _firestore
+            .collection('clients')
+            .doc(client.id)
+            .collection('packageHistory')
+            .doc()
+            .id,
+        gymId: currentGymId!,
+        packageId: package.id,
+        startDate: payment.date,
+        endDate: payment.date.add(const Duration(days: 30)),
+        pricePaid: payment.amount,
+      );
+      clients[clientIndex] = updatedClient;
+      await batch.commit();
+      await _packageHistoryRepository.create(
+        client.id,
+        history,
+        id: history.id,
+      );
+    } else {
+      await batch.commit();
     }
     notifyListeners();
   }
 
   // --- Coach Session Completion with Session Deduction & Commission Generation ---
-  void completeSessionAndDeduct(String sessionId) {
-    final sIndex = sessions.indexWhere((s) => s.id == sessionId);
-    if (sIndex != -1) {
-      final session = sessions[sIndex];
-      session.status = SessionStatus.completed;
-
-      // Find client and deduct session
-      final cIndex = clients.indexWhere((c) => c.id == session.clientId);
-      if (cIndex != -1) {
-        final client = clients[cIndex];
-        if (client.remainingSessions > 0) {
-          client.remainingSessions -= 1;
-        }
-        client.completedSessionsCount += 1;
+  Future<void> completeSessionAndDeduct(String sessionId) async {
+    final gymId = currentGymId;
+    final session = sessions.where((item) => item.id == sessionId).firstOrNull;
+    if (gymId == null || session == null) return;
+    final coach =
+        coaches.where((item) => item.id == session.coachId).firstOrNull;
+    final coachProfile = coach ?? activeCoach;
+    final commissionAmount =
+        coachProfile.commissionType == CommissionType.percentage
+            ? session.sessionValue * coachProfile.commissionRate
+            : coachProfile.commissionRate;
+    final scheduleRef = _firestore.collection('schedules').doc(session.id);
+    final clientRef = _firestore.collection('clients').doc(session.clientId);
+    final commissionRef = _firestore.collection('commissions').doc();
+    await _firestore.runTransaction<void>((transaction) async {
+      final scheduleSnapshot = await transaction.get(scheduleRef);
+      final clientSnapshot = await transaction.get(clientRef);
+      if (!scheduleSnapshot.exists || !clientSnapshot.exists) {
+        throw StateError('The schedule or client no longer exists.');
       }
-
-      // Find coach and create CommissionRecord
-      final coach = coaches.firstWhere((c) => c.id == session.coachId,
-          orElse: () => activeCoach);
-      double commissionAmount = 0.0;
-      if (coach.commissionType == CommissionType.percentage) {
-        commissionAmount = session.sessionValue * coach.commissionRate;
-      } else {
-        commissionAmount = coach.commissionRate;
-      }
-
-      commissions.insert(
-        0,
-        CommissionRecord(
-          id: 'comm_${DateTime.now().millisecondsSinceEpoch}',
-          coachId: coach.id,
-          coachName: coach.name,
-          sessionId: session.id,
-          clientName: session.clientName,
-          sessionRevenue: session.sessionValue,
-          commissionAmount: commissionAmount,
-          status: CommissionStatus.pending,
-          createdAt: DateTime.now(),
-        ),
+      if (scheduleSnapshot.data()?['status'] == 'completed') return;
+      final clientData = clientSnapshot.data()!;
+      final sessionsRemaining =
+          (clientData['sessionsRemaining'] as num).toInt();
+      final completedCount =
+          (clientData['completedSessionsCount'] as num?)?.toInt() ?? 0;
+      transaction.update(scheduleRef, {
+        'status': 'completed',
+        'appStatus': SessionStatus.completed.name,
+      });
+      transaction.update(clientRef, {
+        'sessionsRemaining': sessionsRemaining > 0 ? sessionsRemaining - 1 : 0,
+        'completedSessionsCount': completedCount + 1,
+        'lastCompletedSessionId': session.id,
+      });
+      final commission = CommissionRecord(
+        id: commissionRef.id,
+        coachId: coachProfile.id,
+        coachName: coachProfile.name,
+        sessionId: session.id,
+        clientName: session.clientName,
+        sessionRevenue: session.sessionValue,
+        commissionAmount: commissionAmount,
+        status: CommissionStatus.pending,
+        createdAt: DateTime.now(),
       );
-
-      notifyListeners();
-    }
+      transaction.set(commissionRef, {
+        ...commissionToDocument(commission, gymId: gymId).toMap(),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    });
   }
 
-  void updateCommissionStatus(String commissionId, CommissionStatus status) {
+  Future<void> updateCommissionStatus(
+    String commissionId,
+    CommissionStatus status,
+  ) async {
+    if (currentRole != UserRole.admin) {
+      throw StateError('Only an administrator can approve commission payouts.');
+    }
     final index = commissions.indexWhere((c) => c.id == commissionId);
     if (index != -1) {
-      commissions[index].status = status;
-      if (status == CommissionStatus.paid) {
-        commissions[index].paidAt = DateTime.now();
-      }
-      notifyListeners();
+      final commission = commissions[index];
+      commission.status = status;
+      if (status == CommissionStatus.paid) commission.paidAt = DateTime.now();
+      await _commissionsRepository.update(
+        commissionToDocument(commission, gymId: currentGymId!),
+      );
     }
   }
 
-  void approveAllPendingCommissions() {
-    for (var c in commissions) {
-      if (c.status == CommissionStatus.pending) {
-        c.status = CommissionStatus.approved;
-      }
+  Future<void> approveAllPendingCommissions() async {
+    if (currentRole != UserRole.admin) {
+      throw StateError('Only an administrator can approve commissions.');
     }
-    notifyListeners();
+    final pending = commissions
+        .where((commission) => commission.status == CommissionStatus.pending)
+        .toList();
+    for (final commission in pending) {
+      commission.status = CommissionStatus.approved;
+      await _commissionsRepository.update(
+        commissionToDocument(commission, gymId: currentGymId!),
+      );
+    }
   }
 
   // --- Other existing actions ---
@@ -1064,8 +1223,9 @@ class AtlasState extends ChangeNotifier {
     final index = sessions.indexWhere((s) => s.id == sessionId);
     if (index != -1) {
       sessions[index].status = status;
-      await _saveTrainingData();
-      notifyListeners();
+      await _schedulesRepository.update(
+        sessionToDocument(sessions[index], currentGymId!),
+      );
     }
   }
 
@@ -1098,16 +1258,13 @@ class AtlasState extends ChangeNotifier {
         'Choose a saved workout session.',
       );
     }
-    final updatedSessions = [...sessions, session];
-    await _saveTrainingData(coachingSessions: updatedSessions);
-    sessions = updatedSessions;
-    notifyListeners();
+    final document = sessionToDocument(session, currentGymId!);
+    await _schedulesRepository.create(document, id: document.id);
   }
 
   Future<void> addClient(Client client) async {
-    if (!isLoggedIn ||
-        (currentRole != UserRole.admin && currentRole != UserRole.coach)) {
-      throw StateError('Sign in before adding a client.');
+    if (!isLoggedIn || currentRole != UserRole.admin) {
+      throw StateError('Only a signed-in administrator can add a client.');
     }
     if (clients.any((existing) => existing.id == client.id)) {
       throw ArgumentError.value(client.id, 'clientId', 'Client already exists');
@@ -1118,12 +1275,22 @@ class AtlasState extends ChangeNotifier {
         )) {
       throw ArgumentError('Enter a client name and select an active coach.');
     }
-    final updatedClients = [...clients, client];
-    await _clientRosterRepository.save(updatedClients);
-    clients
-      ..clear()
-      ..addAll(updatedClients);
-    notifyListeners();
+    await _clientsRepository.create(
+      clientToDocument(client, currentGymId!),
+      id: client.id,
+    );
+    for (final log in client.weightHistory) {
+      await _clientProgressRepository.create(
+        client.id,
+        ClientProgressDocument(
+          id: '',
+          gymId: currentGymId!,
+          date: log.date,
+          weight: log.weightKg,
+          recordedBy: currentAccountId!,
+        ),
+      );
+    }
   }
 
   Future<void> deleteClient(String clientId) async {
@@ -1131,17 +1298,12 @@ class AtlasState extends ChangeNotifier {
     if (!clients.any((client) => client.id == clientId)) {
       throw ArgumentError.value(clientId, 'clientId', 'Unknown client');
     }
-    final updatedClients =
-        clients.where((client) => client.id != clientId).toList();
-    final updatedSessions =
-        sessions.where((session) => session.clientId != clientId).toList();
-    await _clientRosterRepository.save(updatedClients);
-    await _saveTrainingData(coachingSessions: updatedSessions);
-    clients
-      ..clear()
-      ..addAll(updatedClients);
-    sessions = updatedSessions;
-    notifyListeners();
+    final relatedSessions =
+        sessions.where((session) => session.clientId == clientId).toList();
+    for (final session in relatedSessions) {
+      await _schedulesRepository.delete(session.id);
+    }
+    await _clientsRepository.delete(clientId);
   }
 
   Future<void> addWorkoutTemplate(WorkoutTemplate template) async {
@@ -1153,12 +1315,12 @@ class AtlasState extends ChangeNotifier {
         'Workout session already exists.',
       );
     }
-    final updatedTemplates = [template, ...templates];
-    await _saveTrainingData(workouts: updatedTemplates);
-    templates
-      ..clear()
-      ..addAll(updatedTemplates);
-    notifyListeners();
+    final document = workoutToDocument(
+      template,
+      gymId: currentGymId!,
+      coachId: currentRole == UserRole.coach ? currentCoachId : activeCoach.id,
+    );
+    await _workoutProgramsRepository.create(document, id: document.id);
   }
 
   Future<void> updateWorkoutTemplate(WorkoutTemplate template) async {
@@ -1171,13 +1333,12 @@ class AtlasState extends ChangeNotifier {
         'Unknown workout session.',
       );
     }
-    final updatedTemplates = [...templates];
-    updatedTemplates[index] = template;
-    await _saveTrainingData(workouts: updatedTemplates);
-    templates
-      ..clear()
-      ..addAll(updatedTemplates);
-    notifyListeners();
+    final document = workoutToDocument(
+      template,
+      gymId: currentGymId!,
+      coachId: currentRole == UserRole.coach ? currentCoachId : activeCoach.id,
+    );
+    await _workoutProgramsRepository.update(document);
   }
 
   Future<void> deleteWorkoutTemplate(String workoutId) async {
@@ -1188,13 +1349,7 @@ class AtlasState extends ChangeNotifier {
         'Unknown workout session.',
       );
     }
-    final updatedTemplates =
-        templates.where((item) => item.id != workoutId).toList();
-    await _saveTrainingData(workouts: updatedTemplates);
-    templates
-      ..clear()
-      ..addAll(updatedTemplates);
-    notifyListeners();
+    await _workoutProgramsRepository.delete(workoutId);
   }
 
   void _validateWorkoutTemplate(WorkoutTemplate template) {
@@ -1210,51 +1365,79 @@ class AtlasState extends ChangeNotifier {
     }
   }
 
-  Future<void> _saveTrainingData({
-    List<WorkoutTemplate>? workouts,
-    List<CoachingSession>? coachingSessions,
-  }) {
-    return _trainingRepository.save(
-      TrainingData(
-        workouts: workouts ?? templates,
-        sessions: coachingSessions ?? sessions,
-      ),
-    );
-  }
-
   Future<void> updateCoachProfile({
     required String name,
     required String specialty,
     String? avatarUrl,
   }) async {
-    final coach = activeCoach;
-    final index = coaches.indexWhere((c) => c.id == coach.id);
-    if (index != -1) {
-      final updatedCoach = coach.copyWith(
-        name: name.trim(),
-        specialty: specialty.trim(),
-        avatarUrl: avatarUrl,
-        clearAvatarUrl: avatarUrl == null,
-      );
-      final accountIndex =
-          registeredAccounts.indexWhere((item) => item.userId == coach.id);
-      if (accountIndex != -1) {
-        final accounts = [...registeredAccounts];
-        accounts[accountIndex] = accounts[accountIndex].copyWith(
-          fullName: updatedCoach.name,
-          coachSpecialty: updatedCoach.specialty,
-          avatarUrl: updatedCoach.avatarUrl,
-          clearAvatarUrl: updatedCoach.avatarUrl == null,
-        );
-        await _registrationRepository.save(
-          gyms: registeredGyms,
-          accounts: accounts,
-          payments: subscriptionPayments,
-        );
-        registeredAccounts = accounts;
-      }
-      coaches[index] = updatedCoach;
+    if (currentRole != UserRole.coach || currentUserDocument == null) {
+      throw StateError('Only a signed-in coach can update this profile.');
     }
+    final coach = activeCoach;
+    final updatedCoach = coach.copyWith(
+      name: name.trim(),
+      specialty: specialty.trim(),
+      avatarUrl: avatarUrl,
+      clearAvatarUrl: avatarUrl == null,
+    );
+    final profile = currentUserDocument!;
+    final updatedProfile = AtlasUserDocument(
+      id: profile.id,
+      name: updatedCoach.name,
+      email: profile.email,
+      phone: profile.phone,
+      role: profile.role,
+      gymId: profile.gymId,
+      isActive: profile.isActive,
+      commissionRate: profile.commissionRate,
+      // Firebase Storage is disabled, so the local avatar path is not saved.
+      photoUrl: null,
+      createdAt: profile.createdAt,
+      appData: {
+        ...profile.appData,
+        'coachSpecialty': updatedCoach.specialty,
+      },
+    );
+    await _usersRepository.update(updatedProfile);
+    currentUserDocument = updatedProfile;
+    final index = coaches.indexWhere((c) => c.id == coach.id);
+    if (index != -1) coaches[index] = updatedCoach;
     notifyListeners();
+  }
+
+  /// Optional demo data seeding. Never called during initialization or sign-up.
+  Future<void> seedDemoData() async {
+    if (currentRole != UserRole.admin || currentGymId == null) {
+      throw StateError('Sign in as a gym administrator to seed demo data.');
+    }
+    if (packages.isNotEmpty) return;
+    const demoPackages = <SessionPackage>[
+      SessionPackage(
+        id: 'demo_pkg_5',
+        title: '5-Session Starter Pack',
+        totalSessions: 5,
+        price: 450,
+        description: 'Introductory training package.',
+      ),
+      SessionPackage(
+        id: 'demo_pkg_10',
+        title: '10-Session Core Pack',
+        totalSessions: 10,
+        price: 800,
+        description: 'A periodized training block.',
+      ),
+    ];
+    for (final package in demoPackages) {
+      await _packagesRepository.create(
+        packageToDocument(package, currentGymId!),
+        id: package.id,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_cancelDataSubscriptions());
+    super.dispose();
   }
 }

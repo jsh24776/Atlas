@@ -1,7 +1,11 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'data/onboarding_storage.dart';
+import 'firebase_firestore.dart';
+import 'firebase_options.dart';
 import 'models/atlas_models.dart';
 import 'state/atlas_state.dart';
 import 'theme/app_theme.dart';
@@ -13,20 +17,30 @@ import 'screens/trial_welcome_screen.dart';
 import 'screens/subscription_access_gate.dart';
 import 'screens/change_password_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+  atlasFirestoreInstance().settings = const Settings(
+    persistenceEnabled: true,
+  );
   runApp(const AtlasApp());
 }
 
 class AtlasApp extends StatefulWidget {
-  const AtlasApp({super.key});
+  const AtlasApp({super.key, this.state});
+
+  /// Optional state injection keeps widget tests on the same Firebase-backed
+  /// code path without connecting them to a real Firebase project.
+  final AtlasState? state;
 
   @override
   State<AtlasApp> createState() => _AtlasAppState();
 }
 
 class _AtlasAppState extends State<AtlasApp> {
-  final AtlasState _state = AtlasState();
+  late final AtlasState _state;
   final OnboardingStorage _onboarding = OnboardingStorage();
   Timer? _subscriptionStatusTimer;
   late final Future<void> _initializeState;
@@ -39,6 +53,7 @@ class _AtlasAppState extends State<AtlasApp> {
   @override
   void initState() {
     super.initState();
+    _state = widget.state ?? AtlasState();
     _initializeState = _initialize();
     _subscriptionStatusTimer = Timer.periodic(
       const Duration(minutes: 1),

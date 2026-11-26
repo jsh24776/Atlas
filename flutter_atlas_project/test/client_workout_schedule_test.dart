@@ -1,128 +1,97 @@
+import 'package:atlas/data/firestore_atlas_mappers.dart';
+import 'package:atlas/data/repositories/schedules_repository.dart';
 import 'package:atlas/models/atlas_models.dart';
-import 'package:atlas/state/atlas_state.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
-  setUp(() {
-    SharedPreferences.setMockInitialValues({});
-  });
-
-  test('admin client assignment flows to coach and persists with schedule',
-      () async {
-    final state = AtlasState();
-    expect(state.clients, isEmpty);
-    await state.initialize();
-    expect(state.clients, isEmpty);
-    expect(state.templates, isEmpty);
-    expect(state.sessions, isEmpty);
-
-    expect(await state.login('admin@atlas-gym.com', 'admin123'), isTrue);
+  test('client fields used by the app round-trip through Firestore mapping',
+      () {
+    final started = DateTime(2026, 1, 3);
     final client = Client(
-      id: 'client_test_1',
+      id: 'client-1',
       name: 'Jordan Hayes',
       age: 29,
       weightKg: 76,
       level: 'Intermediate',
       goal: 'Strength',
-      phone: '',
+      phone: '555-0134',
       email: 'jordan@example.com',
-      currentWorkoutType: WorkoutType.rest,
-      weightHistory: const [],
-      pastWorkouts: const [],
-      assignedExercises: const [],
-      coachId: 'coach_alex',
-      totalSessionsPurchased: 0,
-      remainingSessions: 0,
-      completedSessionsCount: 0,
-      paymentStatus: PaymentStatus.pending,
-    );
-    await state.addClient(client);
-    expect(state.clients.single.name, 'Jordan Hayes');
-    expect(
-      state.clients
-          .where((item) => item.coachId == 'coach_alex' && item.isActive),
-      hasLength(1),
-    );
-
-    final workout = WorkoutTemplate(
-      id: 'workout_push_day',
-      title: 'Push Day',
-      description: '',
-      focus: WorkoutType.push,
-      durationMinutes: 50,
-      difficulty: 'Intermediate',
-      exercises: [
+      currentWorkoutType: WorkoutType.push,
+      weightHistory: [WeightLog(date: started, weightKg: 76)],
+      pastWorkouts: const ['Upper body'],
+      assignedExercises: [
         Exercise(
-          id: 'exercise_bench',
-          name: 'Flat Barbell Bench Press',
-          muscleGroup: 'Push',
+          id: 'bench',
+          name: 'Bench press',
+          muscleGroup: 'Chest',
           targetSets: 4,
-          targetReps: '10',
+          targetReps: '8',
         ),
       ],
-    );
-    await state.addWorkoutTemplate(workout);
-    await state.updateWorkoutTemplate(
-      WorkoutTemplate(
-        id: workout.id,
-        title: 'Push Day A',
-        description: workout.description,
-        focus: workout.focus,
-        durationMinutes: workout.durationMinutes,
-        difficulty: workout.difficulty,
-        exercises: [
-          workout.exercises.single.copyWith(targetSets: 5, targetReps: '8'),
-        ],
-      ),
-    );
-    final scheduledDate = DateTime(2026, 12, 1);
-    await state.addSession(
-      CoachingSession(
-        id: 'schedule_test_1',
-        clientId: client.id,
-        clientName: client.name,
-        coachId: 'coach_alex',
-        workoutType: WorkoutType.push,
-        workoutProgramId: workout.id,
-        workoutProgramTitle: 'Push Day A',
-        workoutExercises: state.templates.single.exercises,
-        date: scheduledDate,
-        startTime: '09:30',
-        durationMinutes: 50,
-      ),
+      restrictions: 'Shoulder mobility',
+      coachId: 'coach-1',
+      packageId: 'package-1',
+      startDate: started,
+      endDate: DateTime(2026, 2, 3),
+      totalSessionsPurchased: 12,
+      remainingSessions: 8,
+      completedSessionsCount: 4,
+      paymentStatus: PaymentStatus.paid,
     );
 
-    final reloadedState = AtlasState();
-    await reloadedState.initialize();
-    expect(
-        await reloadedState.login('coach@atlas-gym.com', 'coach123'), isTrue);
-    final assignedClients = reloadedState.clients
-        .where((item) =>
-            item.isActive && item.coachId == reloadedState.currentCoachId)
-        .toList();
-    expect(assignedClients.single.name, 'Jordan Hayes');
-    expect(reloadedState.templates.single.title, 'Push Day A');
-    expect(reloadedState.templates.single.exercises.single.targetSets, 5);
-    expect(reloadedState.templates.single.exercises.single.targetReps, '8');
-    expect(reloadedState.sessions.single.clientId, client.id);
-    expect(reloadedState.sessions.single.workoutProgramId, workout.id);
-    expect(reloadedState.sessions.single.date, scheduledDate);
-    expect(reloadedState.sessions.single.startTime, '09:30');
+    final restored = clientFromDocument(clientToDocument(client, 'gym-1'));
 
-    reloadedState.logout();
-    expect(
-      await reloadedState.login('admin@atlas-gym.com', 'admin123'),
-      isTrue,
+    expect(restored.name, client.name);
+    expect(restored.age, client.age);
+    expect(restored.weightKg, client.weightKg);
+    expect(restored.goal, client.goal);
+    expect(restored.restrictions, client.restrictions);
+    expect(restored.startDate, client.startDate);
+    expect(restored.remainingSessions, client.remainingSessions);
+    expect(restored.assignedExercises.single.name, 'Bench press');
+  });
+
+  test('schedule exercises and timing persist through the repository',
+      () async {
+    final firestore = FakeFirebaseFirestore();
+    final repository = SchedulesRepository(firestore: firestore);
+    final start = DateTime(2026, 12, 1, 9, 30);
+    final session = CoachingSession(
+      id: 'schedule-1',
+      clientId: 'client-1',
+      clientName: 'Jordan Hayes',
+      coachId: 'coach-1',
+      workoutType: WorkoutType.push,
+      workoutProgramId: 'program-1',
+      workoutProgramTitle: 'Push Day A',
+      workoutExercises: [
+        Exercise(
+          id: 'bench',
+          name: 'Bench press',
+          muscleGroup: 'Chest',
+          targetSets: 4,
+          targetReps: '8',
+        ),
+      ],
+      date: start,
+      startTime: '09:30',
+      durationMinutes: 50,
+      notes: 'Controlled tempo',
     );
-    await reloadedState.updateClient(
-      reloadedState.clients.single.copyWith(name: 'Jordan H.'),
+
+    await repository.create(sessionToDocument(session, 'gym-1'));
+    final documents = await repository.watchByGym('gym-1').first;
+    final restored = sessionFromDocument(
+      documents.single,
+      clientName: 'Jordan Hayes',
     );
-    expect(reloadedState.clients.single.name, 'Jordan H.');
-    await reloadedState.deleteClient(client.id);
-    expect(reloadedState.clients, isEmpty);
-    expect(reloadedState.sessions, isEmpty);
+
+    expect(restored.id, session.id);
+    expect(restored.date, start);
+    expect(restored.durationMinutes, 50);
+    expect(restored.workoutProgramTitle, 'Push Day A');
+    expect(restored.workoutExercises?.single.name, 'Bench press');
+    expect(restored.notes, 'Controlled tempo');
   });
 }
