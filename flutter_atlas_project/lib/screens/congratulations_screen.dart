@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/atlas_models.dart';
 import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
+import '../utils/weight_units.dart';
 import '../widgets/apple_button.dart';
 import 'live_workout_screen.dart';
 
@@ -23,6 +24,23 @@ class CongratulationsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final exercises = session.workoutExercises ?? const <Exercise>[];
+    final hasRecordedResults =
+        exercises.any((exercise) => exercise.hasRecordedSetResults);
+    final completedSetCount = exercises.fold<int>(
+      0,
+      (total, exercise) => total + exercise.completedSetResults.length,
+    );
+    final totalVolumeKg = exercises.fold<double>(
+      0,
+      (total, exercise) =>
+          total +
+          exercise.completedSetResults.fold<double>(
+            0,
+            (exerciseVolume, result) =>
+                exerciseVolume + result.weightKg * result.reps,
+          ),
+    );
 
     final nextSession = state.sessions.firstWhere(
       (s) =>
@@ -86,22 +104,31 @@ class CongratulationsScreen extends StatelessWidget {
                           children: [
                             Column(
                               children: [
-                                const Text('DURATION', style: AppTypography.caption),
+                                const Text('DURATION',
+                                    style: AppTypography.caption),
                                 Text('$durationMinutes min',
                                     style: AppTypography.tabularDataMedium),
                               ],
                             ),
                             Column(
                               children: [
-                                const Text('SETS', style: AppTypography.caption),
-                                Text('${client.assignedExercises.length * 3}',
+                                const Text('SETS',
+                                    style: AppTypography.caption),
+                                Text(
+                                    hasRecordedResults
+                                        ? '$completedSetCount'
+                                        : 'Not recorded',
                                     style: AppTypography.tabularDataMedium),
                               ],
                             ),
-                            const Column(
+                            Column(
                               children: [
-                                Text('VOLUME', style: AppTypography.caption),
-                                Text('14.2k kg',
+                                const Text('VOLUME',
+                                    style: AppTypography.caption),
+                                Text(
+                                    hasRecordedResults
+                                        ? '${WeightUnits.format(totalVolumeKg, isKg: state.isKg)} ${WeightUnits.label(state.isKg)}'
+                                        : 'Not recorded',
                                     style: AppTypography.tabularDataMedium),
                               ],
                             ),
@@ -124,7 +151,8 @@ class CongratulationsScreen extends StatelessWidget {
                             if (nextClient == null) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                  content: Text('The next client is no longer available.'),
+                                  content: Text(
+                                      'The next client is no longer available.'),
                                 ),
                               );
                               return;

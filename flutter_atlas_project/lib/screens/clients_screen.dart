@@ -7,6 +7,7 @@ import '../widgets/apple_button.dart';
 import '../widgets/apple_bottom_sheet.dart';
 import '../widgets/apple_segmented_control.dart';
 import '../utils/firebase_error_mapper.dart';
+import '../utils/weight_units.dart';
 import 'client_detail_screen.dart';
 
 class ClientsScreen extends StatefulWidget {
@@ -36,7 +37,9 @@ class _ClientsScreenState extends State<ClientsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final nameController = TextEditingController();
     final ageController = TextEditingController(text: '28');
-    final weightController = TextEditingController(text: '75.0');
+    final weightController = TextEditingController(
+      text: WeightUnits.formatInput(75.0, isKg: widget.state.isKg),
+    );
     final goalController = TextEditingController();
     final phoneController = TextEditingController();
     final emailController = TextEditingController();
@@ -129,7 +132,8 @@ class _ClientsScreenState extends State<ClientsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('WEIGHT (KG)',
+                              Text(
+                                  'WEIGHT (${WeightUnits.label(widget.state.isKg).toUpperCase()})',
                                   style: AppTypography.caption.copyWith(
                                       color: AppColors.lightSecondaryText)),
                               const SizedBox(height: 6.0),
@@ -248,12 +252,22 @@ class _ClientsScreenState extends State<ClientsScreen> {
                         if (nameController.text.trim().isEmpty) return;
                         HapticFeedback.lightImpact();
 
+                        final enteredWeight = double.tryParse(
+                              weightController.text,
+                            ) ??
+                            WeightUnits.fromKilograms(
+                              75.0,
+                              isKg: widget.state.isKg,
+                            );
+                        final weightKg = WeightUnits.toKilograms(
+                          enteredWeight,
+                          isKg: widget.state.isKg,
+                        );
                         final newClient = Client(
                           id: 'c_${DateTime.now().millisecondsSinceEpoch}',
                           name: nameController.text.trim(),
                           age: int.tryParse(ageController.text) ?? 28,
-                          weightKg:
-                              double.tryParse(weightController.text) ?? 75.0,
+                          weightKg: weightKg,
                           level: selectedLevel,
                           goal: goalController.text.trim().isEmpty
                               ? 'Strength & Conditioning'
@@ -270,11 +284,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                                   ? null
                                   : restrictionsController.text.trim(),
                           weightHistory: [
-                            WeightLog(
-                                date: DateTime.now(),
-                                weightKg:
-                                    double.tryParse(weightController.text) ??
-                                        75.0),
+                            WeightLog(date: DateTime.now(), weightKg: weightKg),
                           ],
                           pastWorkouts: [
                             'Initial baseline evaluation completed.'
@@ -339,7 +349,13 @@ class _ClientsScreenState extends State<ClientsScreen> {
               client.goal.toLowerCase().contains(_searchQuery.toLowerCase());
       if (!matchesSearch) return false;
       if (_filter == 'Training today') {
-        return widget.state.sessions.any((s) => s.clientId == client.id);
+        final today = DateTime.now();
+        return widget.state.sessions.any(
+          (session) =>
+              session.clientId == client.id &&
+              session.status != SessionStatus.cancelled &&
+              DateUtils.isSameDay(session.date, today),
+        );
       }
       return true;
     }).toList();
@@ -595,7 +611,7 @@ class _ClientsScreenState extends State<ClientsScreen> {
                                   ),
                                   const SizedBox(height: 4.0),
                                   Text(
-                                    '${client.age}y · ${client.weightKg}kg · ${client.level} · ${client.assignedExercises.length} Exercises',
+                                    '${client.age}y · ${WeightUnits.format(client.weightKg, isKg: widget.state.isKg)} ${WeightUnits.label(widget.state.isKg)} · ${client.level} · ${client.assignedExercises.length} Exercises',
                                     style: AppTypography.caption.copyWith(
                                       color: isDark
                                           ? Colors.white38

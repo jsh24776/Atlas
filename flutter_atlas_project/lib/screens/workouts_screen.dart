@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../models/atlas_models.dart';
 import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
+import '../utils/weight_units.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/apple_bottom_sheet.dart';
 import '../widgets/workout_session_editor.dart';
@@ -148,7 +149,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                                       .copyWith(fontSize: 15.0)),
                               const SizedBox(height: 2.0),
                               Text(
-                                '${ex.targetSets} sets × ${ex.targetReps} · ${ex.targetWeightKg > 0 ? "${ex.targetWeightKg}kg" : "Bodyweight"} · Rest ${ex.restSeconds}s',
+                                '${ex.targetSets} sets × ${ex.targetReps} · ${ex.targetWeightKg > 0 ? "${WeightUnits.format(ex.targetWeightKg, isKg: widget.state.isKg)} ${WeightUnits.label(widget.state.isKg)}" : "Bodyweight"} · Rest ${ex.restSeconds}s',
                                 style: AppTypography.footnote.copyWith(
                                   color: isDark
                                       ? AppColors.darkSecondaryText

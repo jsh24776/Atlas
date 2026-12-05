@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../widgets/inset_grouped_list.dart';
 import '../widgets/apple_segmented_control.dart';
 import '../utils/firebase_error_mapper.dart';
+import '../utils/peso_formatter.dart';
 
 class AdminFinanceScreen extends StatefulWidget {
   final AtlasState state;
@@ -110,17 +111,18 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                   children: [
                     _buildBalanceColumn(
                         'Collected Revenue',
-                        '₱${widget.state.totalRecordedRevenue.toStringAsFixed(0)}',
+                        PesoFormatter.format(widget.state.totalRecordedRevenue),
                         isDark ? Colors.white : Colors.black,
                         isDark),
                     _buildBalanceColumn(
                         'Total Commissions',
-                        '₱${widget.state.totalCoachCommissions.toStringAsFixed(0)}',
+                        PesoFormatter.format(
+                            widget.state.totalCoachCommissions),
                         isDark ? Colors.white : Colors.black,
                         isDark),
                     _buildBalanceColumn(
                         'Net Gym Share',
-                        '₱${widget.state.gymRevenueShare.toStringAsFixed(0)}',
+                        PesoFormatter.format(widget.state.gymRevenueShare),
                         isDark ? Colors.white : Colors.black,
                         isDark),
                   ],
@@ -146,7 +148,7 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                         ],
                       ),
                       Text(
-                        '₱${widget.state.pendingPayments.toStringAsFixed(0)}',
+                        PesoFormatter.format(widget.state.pendingPayments),
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
@@ -268,7 +270,7 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
                                 Text(
-                                  '₱${comm.commissionAmount.toStringAsFixed(0)}',
+                                  PesoFormatter.format(comm.commissionAmount),
                                   style: const TextStyle(
                                     fontSize: 17,
                                     fontWeight: FontWeight.w800,
@@ -278,7 +280,7 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                                   ),
                                 ),
                                 Text(
-                                  'Session: ₱${comm.sessionRevenue.toStringAsFixed(0)}',
+                                  'Session: ${PesoFormatter.format(comm.sessionRevenue)}',
                                   style: TextStyle(
                                       fontSize: 11,
                                       color: AppTheme.secondaryText(isDark)),
@@ -448,7 +450,7 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
-                            '₱${p.amount.toStringAsFixed(0)}',
+                            PesoFormatter.format(p.amount),
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w800,

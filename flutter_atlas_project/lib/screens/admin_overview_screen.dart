@@ -8,6 +8,7 @@ import '../widgets/inset_grouped_list.dart';
 import '../widgets/password_field.dart';
 import '../utils/validators.dart';
 import '../utils/firebase_error_mapper.dart';
+import '../utils/peso_formatter.dart';
 
 class _ApprovePendingCommissionsTile extends StatefulWidget {
   final AtlasState state;
@@ -461,7 +462,7 @@ class AdminOverviewScreen extends StatelessWidget {
                         .map((p) => DropdownMenuItem(
                             value: p.id,
                             child: Text(
-                                '${p.title} (₱${p.price.toStringAsFixed(0)})')))
+                                '${p.title} (${PesoFormatter.format(p.price)})')))
                         .toList(),
                     onChanged: (val) =>
                         setSheetState(() => selectedPackageId = val!),
@@ -512,7 +513,7 @@ class AdminOverviewScreen extends StatelessWidget {
                   const SizedBox(height: 20),
                   AppleButton(
                     label:
-                        'Record Transaction (₱${currentPackage.price.toStringAsFixed(0)})',
+                        'Record Transaction (${PesoFormatter.format(currentPackage.price)})',
                     isFullWidth: true,
                     onPressed: isSaving
                         ? null
@@ -687,7 +688,7 @@ class AdminOverviewScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  '₱${state.totalRecordedRevenue.toStringAsFixed(0)}',
+                  PesoFormatter.format(state.totalRecordedRevenue),
                   style: const TextStyle(
                     fontSize: 36,
                     fontWeight: FontWeight.w900,
@@ -713,7 +714,7 @@ class AdminOverviewScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '₱${state.gymRevenueShare.toStringAsFixed(0)}',
+                            PesoFormatter.format(state.gymRevenueShare),
                             style: const TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w700,
@@ -736,7 +737,7 @@ class AdminOverviewScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '₱${state.totalCoachCommissions.toStringAsFixed(0)}',
+                            PesoFormatter.format(state.totalCoachCommissions),
                             style: const TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w700,
@@ -759,7 +760,7 @@ class AdminOverviewScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '₱${state.pendingPayments.toStringAsFixed(0)}',
+                            PesoFormatter.format(state.pendingPayments),
                             style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w700,

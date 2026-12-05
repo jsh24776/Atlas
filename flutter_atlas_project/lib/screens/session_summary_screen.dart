@@ -2,12 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../models/atlas_models.dart';
 import '../theme/app_theme.dart';
+import '../utils/weight_units.dart';
 import '../widgets/inset_grouped_list.dart';
 
 class SessionSummaryScreen extends StatelessWidget {
   final CoachingSession session;
+  final bool isKg;
 
-  const SessionSummaryScreen({super.key, required this.session});
+  const SessionSummaryScreen({
+    super.key,
+    required this.session,
+    this.isKg = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +73,28 @@ class SessionSummaryScreen extends StatelessWidget {
           if (exercises.isNotEmpty) ...[
             const SizedBox(height: 16),
             InsetGroupedList(
+              headerText: 'ACTUAL SETS',
+              children: [
+                for (final exercise in exercises)
+                  ListTile(
+                    title: Text(exercise.name),
+                    subtitle: Text(
+                      exercise.hasRecordedSetResults
+                          ? exercise.completedSetResults.isEmpty
+                              ? '0 completed sets'
+                              : exercise.completedSetResults
+                                  .asMap()
+                                  .entries
+                                  .map((entry) =>
+                                      'Set ${entry.key + 1}: ${entry.value.reps} reps · ${WeightUnits.format(entry.value.weightKg, isKg: isKg)} ${WeightUnits.label(isKg)}')
+                                  .join('\n')
+                          : 'Not recorded',
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            InsetGroupedList(
               headerText: 'WORKOUT PLAN',
               children: [
                 for (final exercise in exercises)
@@ -78,7 +106,16 @@ class SessionSummaryScreen extends StatelessWidget {
                   ),
               ],
             ),
-          ],
+          ] else
+            const InsetGroupedList(
+              headerText: 'ACTUAL SETS',
+              children: [
+                ListTile(
+                  title: Text('Session results'),
+                  subtitle: Text('Not recorded'),
+                ),
+              ],
+            ),
         ],
       ),
     );

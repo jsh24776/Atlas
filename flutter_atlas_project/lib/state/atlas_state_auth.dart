@@ -4,6 +4,7 @@ mixin _AtlasStateAuth on _AtlasStateCore {
   Future<void> initialize() async {
     if (isInitialized) return;
     isInitialized = true;
+    await _restoreAppearancePreferences();
     final user = _auth.currentUser;
     if (user != null) await _restoreSession(user);
     notifyListeners();

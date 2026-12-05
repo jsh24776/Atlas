@@ -111,6 +111,7 @@ abstract class _AtlasStateCore extends ChangeNotifier {
 
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
+  final AppearanceStorage _appearanceStorage = AppearanceStorage();
   final UsersRepository _usersRepository;
   final GymsRepository _gymsRepository;
   final ClientsRepository _clientsRepository;
@@ -166,4 +167,18 @@ abstract class _AtlasStateCore extends ChangeNotifier {
   List<AtlasScheduleDocument> _scheduleDocuments = [];
 
   String newPaymentIdForClient(String clientId);
+
+  Future<void> _restoreAppearancePreferences() async {
+    final appearance = await _appearanceStorage.read();
+    themeMode = appearance.themeMode;
+    isKg = appearance.isKg;
+  }
+
+  Future<void> _persistAppearancePreferences({
+    required ThemeMode themeMode,
+    required bool isKg,
+  }) =>
+      _appearanceStorage.write(
+        AppearancePreferences(themeMode: themeMode, isKg: isKg),
+      );
 }

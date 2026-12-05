@@ -9,6 +9,7 @@ import '../widgets/inset_grouped_list.dart';
 import '../widgets/apple_segmented_control.dart';
 import '../widgets/password_field.dart';
 import '../utils/firebase_error_mapper.dart';
+import '../utils/peso_formatter.dart';
 import '../utils/validators.dart';
 import 'admin_coach_detail_screen.dart';
 
@@ -405,7 +406,7 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
               final rateLabel = coach.commissionType ==
                       CommissionType.percentage
                   ? '${(coach.commissionRate * 100).toStringAsFixed(0)}% commission'
-                  : '₱${coach.commissionRate.toStringAsFixed(0)}/session';
+                  : '${PesoFormatter.format(coach.commissionRate)}/session';
 
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),

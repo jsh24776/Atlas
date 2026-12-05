@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../models/atlas_models.dart';
 import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
+import '../utils/weight_units.dart';
 import '../widgets/apple_button.dart';
 import 'congratulations_screen.dart';
 import '../utils/firebase_error_mapper.dart';
@@ -51,12 +52,15 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
     super.initState();
     _wasInProgressOnEntry = widget.session.status == SessionStatus.inProgress;
     widget.session.status = SessionStatus.inProgress;
-    _exercises = widget.session.workoutExercises
-            ?.map((exercise) => exercise.copyWith(completedSets: 0))
-            .toList() ??
-        widget.client.assignedExercises;
-    _currentWeightKg =
-        _exercises.isNotEmpty ? _exercises.first.targetWeightKg : 80.0;
+    _exercises =
+        (widget.session.workoutExercises ?? widget.client.assignedExercises)
+            .map((exercise) => exercise.copyWith(
+                  completedSets: exercise.completedSetResults.length,
+                ))
+            .toList();
+    _currentWeightKg = _exercises.isNotEmpty
+        ? _exercises.first.targetWeightKg.clamp(0.0, double.infinity).toDouble()
+        : 80.0;
 
     _sessionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _elapsedSeconds++);
@@ -101,6 +105,12 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
     if (exercises.isEmpty) return;
 
     final currentEx = exercises[_currentExerciseIndex];
+    currentEx.completedSetResults.add(
+      ExerciseSetResult(
+        reps: _currentReps,
+        weightKg: _currentWeightKg,
+      ),
+    );
     currentEx.completedSets++;
     HapticFeedback.mediumImpact();
 
@@ -115,7 +125,10 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
 
     if (isExFinished) {
       _currentExerciseIndex++;
-      _currentWeightKg = exercises[_currentExerciseIndex].targetWeightKg;
+      _currentWeightKg = exercises[_currentExerciseIndex]
+          .targetWeightKg
+          .clamp(0.0, double.infinity)
+          .toDouble();
     }
 
     _startRestCountdown(currentEx.restSeconds);
@@ -128,7 +141,12 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
       _completionSavePending = true;
     });
     try {
-      await widget.state.completeSessionAndDeduct(widget.session.id);
+      await widget.state.completeSessionAndDeduct(
+        widget.session.id,
+        workoutExercises: _exercises
+            .map((exercise) => exercise.copyWith(hasRecordedSetResults: true))
+            .toList(),
+      );
     } catch (error, stack) {
       if (!mounted) return;
       setState(() => _isSaving = false);
@@ -151,7 +169,10 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
     Navigator.of(context).pushReplacement<void, void>(
       MaterialPageRoute(
         builder: (_) => CongratulationsScreen(
-          session: widget.session,
+          session: widget.state.sessions
+                  .where((session) => session.id == widget.session.id)
+                  .firstOrNull ??
+              widget.session,
           client: widget.client,
           state: widget.state,
           durationMinutes: (_elapsedSeconds / 60).ceil(),
@@ -439,18 +460,36 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
                         child: Column(
                           children: [
                             const Text('WEIGHT', style: AppTypography.caption),
-                            Text('${_currentWeightKg.toStringAsFixed(1)} kg',
+                            Text(
+                                '${WeightUnits.format(_currentWeightKg, isKg: widget.state.isKg)} ${WeightUnits.label(widget.state.isKg)}',
                                 style: AppTypography.tabularDataMedium),
                             Row(
                               children: [
                                 IconButton(
                                     icon: const Icon(Icons.remove),
-                                    onPressed: () => setState(
-                                        () => _currentWeightKg -= 2.5)),
+                                    onPressed: _currentWeightKg <= 0
+                                        ? null
+                                        : () => setState(() {
+                                              _currentWeightKg =
+                                                  (_currentWeightKg -
+                                                          WeightUnits
+                                                              .toKilograms(2.5,
+                                                                  isKg: widget
+                                                                      .state
+                                                                      .isKg))
+                                                      .clamp(
+                                                          0.0, double.infinity)
+                                                      .toDouble();
+                                            })),
                                 IconButton(
                                     icon: const Icon(Icons.add),
-                                    onPressed: () => setState(
-                                        () => _currentWeightKg += 2.5)),
+                                    onPressed: () => setState(() {
+                                          _currentWeightKg +=
+                                              WeightUnits.toKilograms(
+                                            2.5,
+                                            isKg: widget.state.isKg,
+                                          );
+                                        })),
                               ],
                             ),
                           ],
@@ -475,8 +514,9 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
                               children: [
                                 IconButton(
                                     icon: const Icon(Icons.remove),
-                                    onPressed: () =>
-                                        setState(() => _currentReps--)),
+                                    onPressed: _currentReps <= 0
+                                        ? null
+                                        : () => setState(() => _currentReps--)),
                                 IconButton(
                                     icon: const Icon(Icons.add),
                                     onPressed: () =>

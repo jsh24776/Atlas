@@ -2,7 +2,10 @@ part of 'atlas_state.dart';
 
 mixin _AtlasStateSessions on _AtlasStateCore {
   // --- Coach Session Completion with Session Deduction & Commission Generation ---
-  Future<void> completeSessionAndDeduct(String sessionId) async {
+  Future<void> completeSessionAndDeduct(
+    String sessionId, {
+    List<Exercise>? workoutExercises,
+  }) async {
     final session = sessions.where((item) => item.id == sessionId).firstOrNull;
     if (session == null) {
       throw StateError(
@@ -20,6 +23,7 @@ mixin _AtlasStateSessions on _AtlasStateCore {
       );
     }
     final coachProfile = coach;
+    final completedExercises = workoutExercises ?? session.workoutExercises;
     final commissionAmount =
         coachProfile.commissionType == CommissionType.percentage
             ? session.sessionValue * coachProfile.commissionRate
@@ -27,7 +31,8 @@ mixin _AtlasStateSessions on _AtlasStateCore {
     final scheduleRef = _firestore.collection('schedules').doc(session.id);
     final clientRef = _firestore.collection('clients').doc(session.clientId);
     final commissionRef = _firestore.collection('commissions').doc();
-    await _firestore.runTransaction<void>((transaction) async {
+    final didComplete =
+        await _firestore.runTransaction<bool>((transaction) async {
       final scheduleSnapshot = await transaction.get(scheduleRef);
       final clientSnapshot = await transaction.get(clientRef);
       if (!scheduleSnapshot.exists || !clientSnapshot.exists) {
@@ -36,7 +41,7 @@ mixin _AtlasStateSessions on _AtlasStateCore {
       if (scheduleSnapshot.data()?['status'] == 'completed' ||
           scheduleSnapshot.data()?['appStatus'] ==
               SessionStatus.completed.name) {
-        return;
+        return false;
       }
       final clientData = clientSnapshot.data()!;
       final sessionsRemaining =
@@ -46,6 +51,11 @@ mixin _AtlasStateSessions on _AtlasStateCore {
       transaction.update(scheduleRef, {
         'status': 'completed',
         'appStatus': SessionStatus.completed.name,
+        if (completedExercises != null)
+          'sessionExercises': completedExercises
+              .map(exerciseToDocument)
+              .map((exercise) => exercise.toMap())
+              .toList(),
       });
       transaction.update(clientRef, {
         'sessionsRemaining': sessionsRemaining > 0 ? sessionsRemaining - 1 : 0,
@@ -67,8 +77,18 @@ mixin _AtlasStateSessions on _AtlasStateCore {
         ...commissionToDocument(commission, gymId: gymId).toMap(),
         'createdAt': FieldValue.serverTimestamp(),
       });
+      return true;
     });
     session.status = SessionStatus.completed;
+    if (didComplete && workoutExercises != null) {
+      final index = sessions.indexWhere((item) => item.id == sessionId);
+      if (index != -1) {
+        sessions[index] = session.copyWith(
+          status: SessionStatus.completed,
+          workoutExercises: workoutExercises,
+        );
+      }
+    }
     notifyListeners();
   }
 

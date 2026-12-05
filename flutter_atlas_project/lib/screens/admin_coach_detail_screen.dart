@@ -7,6 +7,7 @@ import '../widgets/apple_button.dart';
 import '../widgets/coach_avatar_image.dart';
 import '../widgets/inset_grouped_list.dart';
 import '../utils/firebase_error_mapper.dart';
+import '../utils/peso_formatter.dart';
 import '../utils/validators.dart';
 
 class AdminCoachDetailScreen extends StatefulWidget {
@@ -376,10 +377,10 @@ class _AdminCoachDetailScreenState extends State<AdminCoachDetailScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
                       _buildMetric('Total Earned',
-                          '₱${totalEarned.toStringAsFixed(0)}', isDark),
+                          PesoFormatter.format(totalEarned), isDark),
                       _buildMetric(
                         'Pending Payout',
-                        '₱${pendingPayout.toStringAsFixed(0)}',
+                        PesoFormatter.format(pendingPayout),
                         isDark,
                         color: AppTheme.secondaryText(isDark),
                       ),
@@ -387,7 +388,7 @@ class _AdminCoachDetailScreenState extends State<AdminCoachDetailScreen> {
                         'Rate',
                         coach.commissionType == CommissionType.percentage
                             ? '${(coach.commissionRate * 100).toStringAsFixed(0)}%'
-                            : '₱${coach.commissionRate.toStringAsFixed(0)}',
+                            : PesoFormatter.format(coach.commissionRate),
                         isDark,
                       ),
                     ],
@@ -480,7 +481,7 @@ class _AdminCoachDetailScreenState extends State<AdminCoachDetailScreen> {
                     return InsetGroupedListTile(
                       title: comm.clientName,
                       subtitle:
-                          'Session: ₱${comm.sessionRevenue.toStringAsFixed(0)} · Commission: ₱${comm.commissionAmount.toStringAsFixed(0)}',
+                          'Session: ${PesoFormatter.format(comm.sessionRevenue)} · Commission: ${PesoFormatter.format(comm.commissionAmount)}',
                       trailing: Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 3),
