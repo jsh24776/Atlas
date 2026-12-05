@@ -49,7 +49,7 @@ void main() {
     await tester.tap(find.byKey(const Key('login-submit')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Enter a valid email address.'), findsOneWidget);
+    expect(find.text('Please enter a valid email address'), findsOneWidget);
     expect(state.isLoggedIn, isFalse);
     expect(tester.takeException(), isNull);
   });

@@ -5,6 +5,7 @@ import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/inset_grouped_list.dart';
+import '../utils/firebase_error_mapper.dart';
 
 class AdminPackagesScreen extends StatefulWidget {
   final AtlasState state;
@@ -112,6 +113,14 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
 
   void _showRecordSaleSheet() {
     HapticFeedback.mediumImpact();
+    final activePackages =
+        widget.state.packages.where((package) => package.isActive).toList();
+    if (activePackages.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Create an active package first.')),
+      );
+      return;
+    }
     final activeClients =
         widget.state.clients.where((client) => client.isActive).toList();
     if (activeClients.isEmpty) {
@@ -122,8 +131,9 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
       return;
     }
     String selectedClientId = activeClients.first.id;
-    String selectedPackageId = widget.state.packages.first.id;
+    String selectedPackageId = activePackages.first.id;
     PaymentStatus pStatus = PaymentStatus.paid;
+    var isSaving = false;
 
     showModalBottomSheet(
       context: context,
@@ -132,9 +142,9 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          final currentPackage = widget.state.packages.firstWhere(
+          final currentPackage = activePackages.firstWhere(
               (p) => p.id == selectedPackageId,
-              orElse: () => widget.state.packages.first);
+              orElse: () => activePackages.first);
 
           return Container(
             padding: EdgeInsets.only(
@@ -215,8 +225,7 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
                           borderRadius: BorderRadius.circular(12),
                           borderSide: BorderSide.none),
                     ),
-                    items: widget.state.packages
-                        .where((p) => p.isActive)
+                    items: activePackages
                         .map((p) => DropdownMenuItem(
                             value: p.id,
                             child: Text(
@@ -272,22 +281,49 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
                     label:
                         'Complete Sale (₱${currentPackage.price.toStringAsFixed(0)})',
                     isFullWidth: true,
-                    onPressed: () {
-                      final client = widget.state.clients
-                          .firstWhere((c) => c.id == selectedClientId);
-                      widget.state.recordPayment(PaymentRecord(
-                        id: 'pay_${DateTime.now().millisecondsSinceEpoch}',
-                        clientId: client.id,
-                        clientName: client.name,
-                        packageId: currentPackage.id,
-                        packageTitle: currentPackage.title,
-                        amount: currentPackage.price,
-                        status: pStatus,
-                        date: DateTime.now(),
-                      ));
-                      Navigator.pop(ctx);
-                      setState(() {});
-                    },
+                    onPressed: isSaving
+                        ? null
+                        : () async {
+                            final client = widget.state.clients
+                                .where((c) => c.id == selectedClientId)
+                                .firstOrNull;
+                            if (client == null) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                const SnackBar(
+                                  content: Text('This client is no longer available.'),
+                                ),
+                              );
+                              return;
+                            }
+                            setSheetState(() => isSaving = true);
+                            try {
+                              await widget.state.recordPayment(PaymentRecord(
+                                id: 'pay_${DateTime.now().millisecondsSinceEpoch}',
+                                clientId: client.id,
+                                clientName: client.name,
+                                packageId: currentPackage.id,
+                                packageTitle: currentPackage.title,
+                                amount: currentPackage.price,
+                                status: pStatus,
+                                date: DateTime.now(),
+                              ));
+                            } catch (error, stack) {
+                              if (!ctx.mounted) return;
+                              setSheetState(() => isSaving = false);
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(
+                                  content: Text(FirebaseErrorMapper.map(
+                                    error,
+                                    stackTrace: stack,
+                                  )),
+                                ),
+                              );
+                              return;
+                            }
+                            if (!ctx.mounted) return;
+                            Navigator.pop(ctx);
+                            setState(() {});
+                          },
                   ),
                 ],
               ),

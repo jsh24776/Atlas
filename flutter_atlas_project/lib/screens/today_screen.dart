@@ -5,6 +5,7 @@ import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/inset_grouped_list.dart';
 import 'live_workout_screen.dart';
+import 'session_summary_screen.dart';
 
 class TodayScreen extends StatefulWidget {
   final AtlasState state;
@@ -70,17 +71,15 @@ class _TodayScreenState extends State<TodayScreen> {
       (s) =>
           s.status == SessionStatus.pending ||
           s.status == SessionStatus.inProgress,
-      orElse: () => todaySessions.isNotEmpty
-          ? todaySessions.first
-          : CoachingSession(
-              id: '',
-              clientId: '',
-              clientName: '',
-              workoutType: WorkoutType.rest,
-              date: DateTime.now(),
-              startTime: '',
-              durationMinutes: 0,
-            ),
+      orElse: () => CoachingSession(
+        id: '',
+        clientId: '',
+        clientName: '',
+        workoutType: WorkoutType.rest,
+        date: DateTime.now(),
+        startTime: '',
+        durationMinutes: 0,
+      ),
     );
 
     return Scaffold(
@@ -420,7 +419,17 @@ class _TodayScreenState extends State<TodayScreen> {
                           height: 38.0,
                           onPressed: () {
                             final client = widget.state.clients
-                                .firstWhere((c) => c.id == upNext.clientId);
+                                .where((c) => c.id == upNext.clientId)
+                                .firstOrNull;
+                            if (client == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      'This client is no longer available.'),
+                                ),
+                              );
+                              return;
+                            }
                             Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (_) => LiveWorkoutScreen(
@@ -483,6 +492,7 @@ class _TodayScreenState extends State<TodayScreen> {
                   final isCompleted = session.status == SessionStatus.completed;
                   final isInProgress =
                       session.status == SessionStatus.inProgress;
+                  final isCancelled = session.status == SessionStatus.cancelled;
                   final isRest = session.workoutType == WorkoutType.rest;
 
                   return Padding(
@@ -534,9 +544,11 @@ class _TodayScreenState extends State<TodayScreen> {
                               Text(
                                 isCompleted
                                     ? 'Duration: ${session.durationMinutes}m'
-                                    : isInProgress
-                                        ? 'Live · In Progress'
-                                        : 'Starts in 45m',
+                                    : isCancelled
+                                        ? 'Cancelled'
+                                        : isInProgress
+                                            ? 'Live · In Progress'
+                                            : 'Starts in 45m',
                                 style: AppTypography.caption.copyWith(
                                   color: isInProgress
                                       ? AppColors.successGreen
@@ -549,7 +561,7 @@ class _TodayScreenState extends State<TodayScreen> {
                             ],
                           ),
                         ),
-                        if (!isRest)
+                        if (!isRest && !isCancelled)
                           ApplePillButton(
                             label: isCompleted
                                 ? 'Summary'
@@ -559,8 +571,28 @@ class _TodayScreenState extends State<TodayScreen> {
                                 : AppleButtonVariant.primary,
                             height: 32.0,
                             onPressed: () {
+                              if (isCompleted) {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => SessionSummaryScreen(
+                                      session: session,
+                                    ),
+                                  ),
+                                );
+                                return;
+                              }
                               final client = widget.state.clients
-                                  .firstWhere((c) => c.id == session.clientId);
+                                  .where((c) => c.id == session.clientId)
+                                  .firstOrNull;
+                              if (client == null) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                        'This client is no longer available.'),
+                                  ),
+                                );
+                                return;
+                              }
                               Navigator.of(context).push(
                                 MaterialPageRoute(
                                   builder: (_) => LiveWorkoutScreen(

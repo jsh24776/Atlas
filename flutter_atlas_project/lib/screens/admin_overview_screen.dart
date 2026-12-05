@@ -5,6 +5,9 @@ import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/inset_grouped_list.dart';
+import '../widgets/password_field.dart';
+import '../utils/validators.dart';
+import '../utils/firebase_error_mapper.dart';
 
 class AdminOverviewScreen extends StatelessWidget {
   final AtlasState state;
@@ -24,10 +27,14 @@ class AdminOverviewScreen extends StatelessWidget {
     HapticFeedback.mediumImpact();
     final nameCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
     final temporaryPasswordCtrl = TextEditingController();
     final specialtyCtrl = TextEditingController();
     final rateCtrl = TextEditingController(text: '40');
     CommissionType commType = CommissionType.percentage;
+    final formKey = GlobalKey<FormState>();
+    String? duplicateEmailError;
+    bool isSaving = false;
 
     showModalBottomSheet(
       context: context,
@@ -48,7 +55,10 @@ class AdminOverviewScreen extends StatelessWidget {
               borderRadius:
                   const BorderRadius.vertical(top: Radius.circular(24)),
             ),
-            child: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -79,14 +89,20 @@ class AdminOverviewScreen extends StatelessWidget {
                       context, 'Full Name', nameCtrl, Icons.person_outline),
                   const SizedBox(height: 10),
                   _buildInputField(
-                      context, 'Email Address', emailCtrl, Icons.mail_outline),
+                    context, 'Email Address', emailCtrl, Icons.mail_outline,
+                    serverError: duplicateEmailError,
+                    onChanged: (_) => setSheetState(() => duplicateEmailError = null),
+                  ),
                   const SizedBox(height: 10),
                   _buildInputField(
-                    context,
-                    'Temporary Password (8+ characters)',
-                    temporaryPasswordCtrl,
-                    Icons.lock_outline,
-                    obscureText: true,
+                      context, 'Phone Number', phoneCtrl, Icons.phone_outlined),
+                  const SizedBox(height: 10),
+                  AtlasPasswordField(
+                    controller: temporaryPasswordCtrl,
+                    labelText: 'Temporary Password (8+ characters)',
+                    prefixIcon: Icons.lock_outline,
+                    validator: AtlasValidators.password,
+                    filled: true,
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -148,9 +164,10 @@ class AdminOverviewScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 20),
                   AppleButton(
-                    label: 'Create Coach Profile',
+                    label: isSaving ? 'Creating…' : 'Create Coach Profile',
                     isFullWidth: true,
-                    onPressed: () async {
+                    onPressed: isSaving ? null : () async {
+                      if (formKey.currentState?.validate() != true) return;
                       final email = emailCtrl.text.trim();
                       if (nameCtrl.text.trim().isEmpty ||
                           !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
@@ -170,7 +187,7 @@ class AdminOverviewScreen extends StatelessWidget {
                         id: 'coach_${DateTime.now().millisecondsSinceEpoch}',
                         name: nameCtrl.text.trim(),
                         email: email.toLowerCase(),
-                        phone: '+1 (415) 555-0199',
+                        phone: phoneCtrl.text.trim(),
                         specialty: specialtyCtrl.text.trim().isEmpty
                             ? 'Personal Trainer'
                             : specialtyCtrl.text.trim(),
@@ -181,35 +198,30 @@ class AdminOverviewScreen extends StatelessWidget {
                         joinedDate: DateTime.now(),
                       );
                       final bool added;
+                      setSheetState(() => isSaving = true);
                       try {
                         added = await state.addCoach(
                           newCoach,
                           temporaryPassword: temporaryPasswordCtrl.text,
                         );
-                      } on StateError catch (error) {
+                      } catch (error, stack) {
                         if (!context.mounted) return;
+                        final message = FirebaseErrorMapper.map(error, stackTrace: stack);
+                        setSheetState(() => isSaving = false);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Could not create coach: $error'),
-                          ),
-                        );
-                        return;
-                      } on Exception catch (error) {
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Could not create coach: $error'),
+                            content: Text(message),
                           ),
                         );
                         return;
                       }
                       if (!context.mounted || !ctx.mounted) return;
                       if (!added) {
+                        setSheetState(() => isSaving = false);
+                        setSheetState(() => duplicateEmailError = 'This email is already taken');
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
-                            content: Text(
-                              'A coach account with this email already exists.',
-                            ),
+                            content: Text('This email is already taken'),
                           ),
                         );
                         return;
@@ -220,6 +232,7 @@ class AdminOverviewScreen extends StatelessWidget {
                 ],
               ),
             ),
+            ),
           );
         },
       ),
@@ -228,6 +241,13 @@ class AdminOverviewScreen extends StatelessWidget {
 
   void _showRecordPaymentSheet(BuildContext context) {
     HapticFeedback.mediumImpact();
+    final activePackages = state.packages.where((package) => package.isActive).toList();
+    if (activePackages.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Create an active package first.')),
+      );
+      return;
+    }
     final activeClients =
         state.clients.where((client) => client.isActive).toList();
     if (activeClients.isEmpty) {
@@ -238,8 +258,9 @@ class AdminOverviewScreen extends StatelessWidget {
       return;
     }
     String selectedClientId = activeClients.first.id;
-    String selectedPackageId = state.packages.first.id;
+    String selectedPackageId = activePackages.first.id;
     PaymentStatus pStatus = PaymentStatus.paid;
+    var isSaving = false;
 
     showModalBottomSheet(
       context: context,
@@ -248,9 +269,9 @@ class AdminOverviewScreen extends StatelessWidget {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          final currentPackage = state.packages.firstWhere(
+          final currentPackage = activePackages.firstWhere(
               (p) => p.id == selectedPackageId,
-              orElse: () => state.packages.first);
+              orElse: () => activePackages.first);
 
           return Container(
             padding: EdgeInsets.only(
@@ -335,7 +356,7 @@ class AdminOverviewScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(12),
                           borderSide: BorderSide.none),
                     ),
-                    items: state.packages
+                    items: activePackages
                         .map((p) => DropdownMenuItem(
                             value: p.id,
                             child: Text(
@@ -392,21 +413,47 @@ class AdminOverviewScreen extends StatelessWidget {
                     label:
                         'Record Transaction (₱${currentPackage.price.toStringAsFixed(0)})',
                     isFullWidth: true,
-                    onPressed: () {
-                      final client = state.clients
-                          .firstWhere((c) => c.id == selectedClientId);
-                      state.recordPayment(PaymentRecord(
-                        id: 'pay_${DateTime.now().millisecondsSinceEpoch}',
-                        clientId: client.id,
-                        clientName: client.name,
-                        packageId: currentPackage.id,
-                        packageTitle: currentPackage.title,
-                        amount: currentPackage.price,
-                        status: pStatus,
-                        date: DateTime.now(),
-                      ));
-                      Navigator.pop(ctx);
-                    },
+                    onPressed: isSaving
+                        ? null
+                        : () async {
+                            final client = state.clients
+                                .where((c) => c.id == selectedClientId)
+                                .firstOrNull;
+                            if (client == null) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                const SnackBar(
+                                  content: Text('This client is no longer available.'),
+                                ),
+                              );
+                              return;
+                            }
+                            setSheetState(() => isSaving = true);
+                            try {
+                              await state.recordPayment(PaymentRecord(
+                                id: 'pay_${DateTime.now().millisecondsSinceEpoch}',
+                                clientId: client.id,
+                                clientName: client.name,
+                                packageId: currentPackage.id,
+                                packageTitle: currentPackage.title,
+                                amount: currentPackage.price,
+                                status: pStatus,
+                                date: DateTime.now(),
+                              ));
+                            } catch (error, stack) {
+                              if (!ctx.mounted) return;
+                              setSheetState(() => isSaving = false);
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(
+                                  content: Text(FirebaseErrorMapper.map(
+                                    error,
+                                    stackTrace: stack,
+                                  )),
+                                ),
+                              );
+                              return;
+                            }
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
                   ),
                 ],
               ),
@@ -419,15 +466,32 @@ class AdminOverviewScreen extends StatelessWidget {
 
   static Widget _buildInputField(BuildContext context, String label,
       TextEditingController ctrl, IconData icon,
-      {bool obscureText = false}) {
+      {String? serverError, ValueChanged<String>? onChanged}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return TextField(
+    final validator = switch (label) {
+      'Full Name' => AtlasValidators.fullName,
+      'Email Address' => AtlasValidators.email,
+      'Phone Number' => AtlasValidators.phone,
+      _ => null,
+    };
+    return TextFormField(
       controller: ctrl,
-      obscureText: obscureText,
+      keyboardType: label == 'Email Address'
+          ? TextInputType.emailAddress
+          : label == 'Phone Number'
+              ? TextInputType.phone
+              : null,
+      inputFormatters: label == 'Phone Number'
+          ? AtlasValidators.phoneInputFormatters
+          : null,
+      validator: validator,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      onChanged: onChanged,
       style:
           TextStyle(fontSize: 14, color: isDark ? Colors.white : Colors.black),
       decoration: InputDecoration(
         labelText: label,
+        errorText: serverError,
         prefixIcon: Icon(icon, size: 18),
         filled: true,
         fillColor: isDark ? const Color(0xFF1C1C1E) : const Color(0xFFF2F2F7),
@@ -731,9 +795,17 @@ class AdminOverviewScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Column(
                 children: state.lowSessionClients.map((client) {
-                  final coach = state.coaches.firstWhere(
-                      (c) => c.id == client.coachId,
-                      orElse: () => state.coaches.first);
+                  final coach = state.coaches
+                      .where((c) => c.id == client.coachId)
+                      .firstOrNull ??
+                      Coach(
+                        id: '',
+                        name: 'Coach unavailable',
+                        email: '',
+                        phone: '',
+                        specialty: '',
+                        joinedDate: DateTime.fromMillisecondsSinceEpoch(0),
+                      );
                   return ListTile(
                     contentPadding:
                         const EdgeInsets.symmetric(horizontal: 16, vertical: 4),

@@ -100,6 +100,7 @@ class Coach {
   final String phone;
   final String specialty;
   final String? avatarUrl;
+  final String? photoBase64;
   final bool isActive;
   final CommissionType commissionType;
   final double commissionRate; // e.g. 0.40 for 40% or 500.0 for ₱500/session
@@ -113,6 +114,7 @@ class Coach {
     required this.phone,
     required this.specialty,
     this.avatarUrl,
+    this.photoBase64,
     this.isActive = true,
     this.commissionType = CommissionType.percentage,
     this.commissionRate = 0.40,
@@ -128,6 +130,8 @@ class Coach {
     String? specialty,
     String? avatarUrl,
     bool clearAvatarUrl = false,
+    String? photoBase64,
+    bool clearPhotoBase64 = false,
     bool? isActive,
     CommissionType? commissionType,
     double? commissionRate,
@@ -141,6 +145,7 @@ class Coach {
       phone: phone ?? this.phone,
       specialty: specialty ?? this.specialty,
       avatarUrl: clearAvatarUrl ? null : avatarUrl ?? this.avatarUrl,
+      photoBase64: clearPhotoBase64 ? null : photoBase64 ?? this.photoBase64,
       isActive: isActive ?? this.isActive,
       commissionType: commissionType ?? this.commissionType,
       commissionRate: commissionRate ?? this.commissionRate,
@@ -236,6 +241,8 @@ class Client {
   final String? restrictions;
   final String coachId;
   final String packageId;
+  final String? assignedWorkoutProgramId;
+  final String? assignedWorkoutProgramTitle;
   final DateTime? startDate;
   final DateTime? endDate;
   final bool isActive;
@@ -260,6 +267,8 @@ class Client {
     this.restrictions,
     this.coachId = 'coach_alex',
     this.packageId = 'pkg_10',
+    this.assignedWorkoutProgramId,
+    this.assignedWorkoutProgramTitle,
     this.startDate,
     this.endDate,
     this.isActive = true,
@@ -287,6 +296,8 @@ class Client {
     String? restrictions,
     String? coachId,
     String? packageId,
+    String? assignedWorkoutProgramId,
+    String? assignedWorkoutProgramTitle,
     DateTime? startDate,
     DateTime? endDate,
     bool? isActive,
@@ -311,6 +322,10 @@ class Client {
       restrictions: restrictions ?? this.restrictions,
       coachId: coachId ?? this.coachId,
       packageId: packageId ?? this.packageId,
+      assignedWorkoutProgramId:
+          assignedWorkoutProgramId ?? this.assignedWorkoutProgramId,
+      assignedWorkoutProgramTitle:
+          assignedWorkoutProgramTitle ?? this.assignedWorkoutProgramTitle,
       startDate: startDate ?? this.startDate,
       endDate: endDate ?? this.endDate,
       isActive: isActive ?? this.isActive,

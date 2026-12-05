@@ -6,6 +6,8 @@ import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/coach_avatar_image.dart';
 import '../widgets/inset_grouped_list.dart';
+import '../utils/firebase_error_mapper.dart';
+import '../utils/validators.dart';
 
 class AdminCoachDetailScreen extends StatefulWidget {
   final Coach coach;
@@ -19,6 +21,123 @@ class AdminCoachDetailScreen extends StatefulWidget {
 }
 
 class _AdminCoachDetailScreenState extends State<AdminCoachDetailScreen> {
+  Future<void> _showEditCoachDialog(Coach coach) async {
+    final formKey = GlobalKey<FormState>();
+    final nameController = TextEditingController(text: coach.name);
+    final phoneController = TextEditingController(text: coach.phone);
+    final specialtyController = TextEditingController(text: coach.specialty);
+    final rateController = TextEditingController(
+      text: coach.commissionType == CommissionType.percentage
+          ? (coach.commissionRate * 100).toStringAsFixed(0)
+          : coach.commissionRate.toStringAsFixed(0),
+    );
+    var isSaving = false;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Edit coach'),
+          content: Form(
+            key: formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: nameController,
+                    decoration: const InputDecoration(labelText: 'Full name'),
+                    validator: AtlasValidators.fullName,
+                  ),
+                  TextFormField(
+                    initialValue: coach.email,
+                    readOnly: true,
+                    decoration: const InputDecoration(labelText: 'Email'),
+                  ),
+                  TextFormField(
+                    controller: phoneController,
+                    keyboardType: TextInputType.phone,
+                    inputFormatters: AtlasValidators.phoneInputFormatters,
+                    decoration: const InputDecoration(labelText: 'Phone number'),
+                    validator: AtlasValidators.phone,
+                  ),
+                  TextFormField(
+                    controller: specialtyController,
+                    decoration: const InputDecoration(labelText: 'Specialty'),
+                  ),
+                  TextFormField(
+                    controller: rateController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: coach.commissionType == CommissionType.percentage
+                          ? 'Commission rate (%)'
+                          : 'Commission per session',
+                    ),
+                    validator: (value) {
+                      final rate = double.tryParse(value?.trim() ?? '');
+                      if (rate == null || rate < 0) {
+                        return 'Enter a valid commission rate';
+                      }
+                      if (coach.commissionType == CommissionType.percentage && rate > 100) {
+                        return 'Percentage must be 100 or less';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSaving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      if (formKey.currentState?.validate() != true) return;
+                      setDialogState(() => isSaving = true);
+                      final enteredRate = double.parse(rateController.text.trim());
+                      try {
+                        await widget.state.updateAdminCoachDetails(
+                          coachId: coach.id,
+                          name: nameController.text,
+                          phone: phoneController.text,
+                          specialty: specialtyController.text,
+                          commissionRate: coach.commissionType == CommissionType.percentage
+                              ? enteredRate / 100
+                              : enteredRate,
+                        );
+                      } catch (error, stack) {
+                        if (!mounted) return;
+                        setDialogState(() => isSaving = false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(FirebaseErrorMapper.map(
+                              error,
+                              stackTrace: stack,
+                            )),
+                          ),
+                        );
+                        return;
+                      }
+                      if (dialogContext.mounted) Navigator.pop(dialogContext);
+                      if (mounted) setState(() {});
+                    },
+              child: Text(isSaving ? 'Saving…' : 'Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameController.dispose();
+    phoneController.dispose();
+    specialtyController.dispose();
+    rateController.dispose();
+  }
+
   void _showReassignClientSheet(Client client) {
     HapticFeedback.mediumImpact();
     final activeCoaches = widget.state.coaches
@@ -100,11 +219,14 @@ class _AdminCoachDetailScreenState extends State<AdminCoachDetailScreen> {
                         client.id,
                         newCoachId,
                       );
-                    } on Exception catch (error) {
+                    } catch (error, stack) {
                       if (!ctx.mounted) return;
                       ScaffoldMessenger.of(ctx).showSnackBar(
                         SnackBar(
-                          content: Text('Could not reassign client: $error'),
+                          content: Text(FirebaseErrorMapper.map(
+                            error,
+                            stackTrace: stack,
+                          )),
                         ),
                       );
                       return;
@@ -143,6 +265,11 @@ class _AdminCoachDetailScreenState extends State<AdminCoachDetailScreen> {
         title: Text(coach.name),
         actions: [
           IconButton(
+            icon: const Icon(Icons.edit_outlined),
+            tooltip: 'Edit coach details',
+            onPressed: () => _showEditCoachDialog(coach),
+          ),
+          IconButton(
             icon: Icon(coach.isActive
                 ? Icons.archive_outlined
                 : Icons.unarchive_outlined),
@@ -150,19 +277,14 @@ class _AdminCoachDetailScreenState extends State<AdminCoachDetailScreen> {
             onPressed: () async {
               try {
                 await widget.state.toggleCoachActive(coach.id);
-              } on StateError catch (error) {
+              } catch (error, stack) {
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Could not update coach status: $error'),
-                  ),
-                );
-                return;
-              } on Exception catch (error) {
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Could not update coach status: $error'),
+                    content: Text(FirebaseErrorMapper.map(
+                      error,
+                      stackTrace: stack,
+                    )),
                   ),
                 );
                 return;
@@ -195,8 +317,11 @@ class _AdminCoachDetailScreenState extends State<AdminCoachDetailScreen> {
                     backgroundColor: isDark
                         ? const Color(0xFF2C2C2E)
                         : const Color(0xFFE5E5EA),
-                    backgroundImage: coachAvatarImageProvider(coach.avatarUrl),
-                    child: coach.avatarUrl == null
+                    backgroundImage: coachAvatarImageProvider(
+                      coach.avatarUrl,
+                      photoBase64: coach.photoBase64,
+                    ),
+                    child: coach.avatarUrl == null && coach.photoBase64 == null
                         ? Text(coach.name.substring(0, 1),
                             style: const TextStyle(
                                 fontWeight: FontWeight.bold, fontSize: 24))

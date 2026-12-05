@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/apple_bottom_sheet.dart';
 import '../widgets/workout_session_editor.dart';
+import '../utils/firebase_error_mapper.dart';
 
 class WorkoutsScreen extends StatefulWidget {
   final AtlasState state;
@@ -199,14 +200,17 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                     if (confirmed != true || !context.mounted) return;
                     try {
                       await widget.state.deleteWorkoutTemplate(template.id);
-                    } on Exception catch (error) {
+                    } catch (error, stack) {
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content:
-                              Text('Could not delete workout session: $error'),
+                          content: Text(FirebaseErrorMapper.map(
+                            error,
+                            stackTrace: stack,
+                          )),
                         ),
                       );
+                      return;
                     }
                     if (ctx.mounted) Navigator.pop(ctx);
                   },
@@ -233,22 +237,18 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
   }) async {
     final editedTemplate = await showAppleModalSheet<WorkoutTemplate>(
       context: context,
-      builder: (_) => WorkoutSessionEditor(initialTemplate: template),
+      builder: (_) => WorkoutSessionEditor(
+        initialTemplate: template,
+        onSave: (editedTemplate) async {
+          if (template == null) {
+            await widget.state.addWorkoutTemplate(editedTemplate);
+          } else {
+            await widget.state.updateWorkoutTemplate(editedTemplate);
+          }
+        },
+      ),
     );
     if (editedTemplate == null || !context.mounted) return;
-
-    try {
-      if (template == null) {
-        await widget.state.addWorkoutTemplate(editedTemplate);
-      } else {
-        await widget.state.updateWorkoutTemplate(editedTemplate);
-      }
-    } on Exception catch (error) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not save workout session: $error')),
-      );
-    }
   }
 
   @override

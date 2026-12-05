@@ -6,17 +6,20 @@ import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
 import 'congratulations_screen.dart';
+import '../utils/firebase_error_mapper.dart';
 
 class LiveWorkoutScreen extends StatefulWidget {
   final CoachingSession session;
   final Client client;
   final AtlasState state;
+  final bool deleteIfAbandoned;
 
   const LiveWorkoutScreen({
     super.key,
     required this.session,
     required this.client,
     required this.state,
+    this.deleteIfAbandoned = false,
   });
 
   @override
@@ -36,10 +39,17 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
   int _restSecondsRemaining = 120;
   int _restTotalSeconds = 120;
   Timer? _restTimer;
+  bool _isSaving = false;
+  bool _completionSavePending = false;
+  bool _completionSaved = false;
+  bool _isLeaving = false;
+  bool _allowPop = false;
+  late final bool _wasInProgressOnEntry;
 
   @override
   void initState() {
     super.initState();
+    _wasInProgressOnEntry = widget.session.status == SessionStatus.inProgress;
     widget.session.status = SessionStatus.inProgress;
     _exercises = widget.session.workoutExercises
             ?.map((exercise) => exercise.copyWith(completedSets: 0))
@@ -86,6 +96,7 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
   }
 
   Future<void> _completeSet() async {
+    if (_isSaving || _isLeaving || _completionSavePending) return;
     final exercises = _exercises;
     if (exercises.isEmpty) return;
 
@@ -97,6 +108,7 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
     final isLastEx = _currentExerciseIndex == exercises.length - 1;
 
     if (isExFinished && isLastEx) {
+      _completionSavePending = true;
       await _finishWorkout();
       return;
     }
@@ -110,16 +122,33 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
   }
 
   Future<void> _finishWorkout() async {
-    _sessionTimer?.cancel();
-    _restTimer?.cancel();
+    if (_isSaving || _completionSaved) return;
+    setState(() {
+      _isSaving = true;
+      _completionSavePending = true;
+    });
     try {
       await widget.state.completeSessionAndDeduct(widget.session.id);
-    } catch (error) {
-      debugPrint('Could not save the completed session: $error');
+    } catch (error, stack) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(FirebaseErrorMapper.map(error, stackTrace: stack))),
+      );
+      return;
     }
     if (!mounted) return;
 
-    Navigator.of(context).pushReplacement(
+    _sessionTimer?.cancel();
+    _restTimer?.cancel();
+    widget.session.status = SessionStatus.completed;
+    setState(() {
+      _isSaving = false;
+      _completionSaved = true;
+      _allowPop = true;
+    });
+    Navigator.of(context).pushReplacement<void, void>(
       MaterialPageRoute(
         builder: (_) => CongratulationsScreen(
           session: widget.session,
@@ -130,6 +159,87 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
       ),
     );
   }
+
+  Future<void> _confirmEndWorkout() async {
+    if (_isSaving || _completionSaved) return;
+    final shouldEnd = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('End workout?'),
+        content: const Text('Save this session as completed?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep Working Out'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('End Workout'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || shouldEnd != true) return;
+    await _finishWorkout();
+  }
+
+  Future<void> _leaveWorkout() async {
+    if (_isLeaving || _isSaving || _completionSaved) return;
+    final shouldLeave = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Leave workout?'),
+        content: Text(
+          widget.deleteIfAbandoned
+              ? 'This temporary session will be removed. Workout progress will be lost.'
+              : 'Your workout progress will be lost.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Stay'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Leave'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || shouldLeave != true) return;
+
+    setState(() => _isLeaving = true);
+    try {
+      if (widget.deleteIfAbandoned) {
+        await widget.state.discardUncompletedSession(widget.session.id);
+      } else if (_wasInProgressOnEntry) {
+        await widget.state.restoreSessionToScheduled(widget.session.id);
+      }
+      widget.session.status = SessionStatus.pending;
+    } catch (error, stack) {
+      if (!mounted) return;
+      setState(() => _isLeaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(FirebaseErrorMapper.map(error, stackTrace: stack))),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    _sessionTimer?.cancel();
+    _restTimer?.cancel();
+    setState(() => _allowPop = true);
+    Navigator.of(context).pop();
+  }
+
+  Widget _guardBackNavigation(Widget child) => PopScope<void>(
+        canPop: _allowPop,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && !_allowPop) unawaited(_leaveWorkout());
+        },
+        child: child,
+      );
 
   String _formatTimer(int totalSec) {
     final mins = (totalSec ~/ 60).toString().padLeft(2, '0');
@@ -145,7 +255,7 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
     if (_isRestActive) {
       final double progress = _restSecondsRemaining / _restTotalSeconds;
 
-      return Scaffold(
+      return _guardBackNavigation(Scaffold(
         backgroundColor: Colors.black,
         body: SafeArea(
           child: Padding(
@@ -219,28 +329,31 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
             ),
           ),
         ),
-      );
+      ));
     }
 
     final currentEx = exercises.isNotEmpty
         ? exercises[_currentExerciseIndex]
         : Exercise(id: '', name: 'Free Exercise', muscleGroup: 'Full Body');
 
-    return Scaffold(
+    return _guardBackNavigation(Scaffold(
       backgroundColor: isDark ? Colors.black : Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.close),
-          onPressed: () => Navigator.pop(context),
+          onPressed: _isSaving ? null : _leaveWorkout,
         ),
         title: Text('${widget.client.name} · ${_formatTimer(_elapsedSeconds)}',
             style: AppTypography.headline),
         actions: [
           TextButton(
-            onPressed: _finishWorkout,
-            child: const Text('End', style: TextStyle(color: Colors.red)),
+            onPressed: _isSaving ? null : _confirmEndWorkout,
+            child: Text(
+              _isSaving ? 'Saving…' : 'End',
+              style: const TextStyle(color: Colors.red),
+            ),
           ),
         ],
       ),
@@ -378,15 +491,23 @@ class _LiveWorkoutScreenState extends State<LiveWorkoutScreen> {
                 ],
               ),
               ApplePillButton(
-                label: 'Complete Set',
+                label: _isSaving
+                    ? 'Saving…'
+                    : _completionSavePending
+                        ? 'Retry Save'
+                        : 'Complete Set',
                 width: double.infinity,
                 height: 52.0,
-                onPressed: _completeSet,
+                onPressed: _isSaving
+                    ? null
+                    : _completionSavePending
+                        ? _finishWorkout
+                        : _completeSet,
               ),
             ],
           ),
         ),
       ),
-    );
+    ));
   }
 }

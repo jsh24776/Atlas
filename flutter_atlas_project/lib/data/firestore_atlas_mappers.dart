@@ -49,9 +49,9 @@ AtlasUserDocument coachToUserDocument({
 }) =>
     AtlasUserDocument(
       id: uid,
-      name: coach.name,
-      email: coach.email,
-      phone: coach.phone,
+      name: coach.name.trim(),
+      email: coach.email.trim().toLowerCase(),
+      phone: coach.phone.trim(),
       role: 'coach',
       gymId: gymId,
       isActive: coach.isActive,
@@ -63,6 +63,7 @@ AtlasUserDocument coachToUserDocument({
         'joinedDate': Timestamp.fromDate(coach.joinedDate),
         'certifications': coach.certifications,
         'passwordChangeRequired': passwordChangeRequired,
+        'photoBase64': coach.photoBase64,
       },
     );
 
@@ -74,6 +75,7 @@ Coach coachFromUserDocument(AtlasUserDocument user) => Coach(
       specialty:
           user.appData['coachSpecialty'] as String? ?? 'Personal Trainer',
       avatarUrl: user.photoUrl,
+      photoBase64: user.appData['photoBase64'] as String?,
       isActive: user.isActive,
       commissionType: _enumValue(
         CommissionType.values,
@@ -156,9 +158,9 @@ AtlasClientDocument clientToDocument(Client client, String gymId) =>
     AtlasClientDocument(
       id: client.id,
       gymId: gymId,
-      name: client.name,
-      phone: client.phone,
-      email: client.email,
+      name: client.name.trim(),
+      phone: client.phone.trim(),
+      email: client.email.trim().toLowerCase(),
       packageId: client.packageId,
       assignedCoachId: client.coachId,
       status: client.isActive ? 'active' : 'expired',
@@ -177,6 +179,8 @@ AtlasClientDocument clientToDocument(Client client, String gymId) =>
             .map(exerciseToDocument)
             .map((e) => e.toMap())
             .toList(),
+        'assignedWorkoutProgramId': client.assignedWorkoutProgramId,
+        'assignedWorkoutProgramTitle': client.assignedWorkoutProgramTitle,
         'completedSessionsCount': client.completedSessionsCount,
         'paymentStatus': client.paymentStatus.name,
         'restrictions': client.restrictions,
@@ -208,6 +212,10 @@ Client clientFromDocument(AtlasClientDocument client) => Client(
       restrictions: client.appData['restrictions'] as String?,
       coachId: client.assignedCoachId ?? '',
       packageId: client.packageId ?? '',
+      assignedWorkoutProgramId:
+          client.appData['assignedWorkoutProgramId'] as String?,
+      assignedWorkoutProgramTitle:
+          client.appData['assignedWorkoutProgramTitle'] as String?,
       startDate: client.startDate,
       endDate: client.endDate,
       isActive: client.status == 'active',

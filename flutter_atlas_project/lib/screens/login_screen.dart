@@ -5,6 +5,9 @@ import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/inset_grouped_list.dart';
 import '../widgets/onboarding_widgets.dart';
+import '../widgets/password_field.dart';
+import '../utils/firebase_error_mapper.dart';
+import '../utils/validators.dart';
 import 'gym_registration_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -25,7 +28,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  bool _isPasswordVisible = false;
   bool _isLoading = false;
   String? _loginError;
 
@@ -58,14 +60,22 @@ class _LoginScreenState extends State<LoginScreen> {
     await Future<void>.delayed(const Duration(milliseconds: 350));
     if (!mounted) return;
 
-    final success = await widget.state.login(
-      _emailController.text,
-      _passwordController.text,
-    );
-    if (!success) {
+    try {
+      final success = await widget.state.login(
+        _emailController.text,
+        _passwordController.text,
+      );
+      if (!success) {
+        setState(() {
+          _isLoading = false;
+          _loginError = 'Incorrect email or password';
+        });
+      }
+    } catch (error, stack) {
+      final message = FirebaseErrorMapper.map(error, stackTrace: stack);
       setState(() {
         _isLoading = false;
-        _loginError = 'Email or password is incorrect.';
+        _loginError = message;
       });
     }
   }
@@ -92,6 +102,7 @@ class _LoginScreenState extends State<LoginScreen> {
               constraints: const BoxConstraints(maxWidth: 440),
               child: Form(
                 key: _formKey,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -159,63 +170,25 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             ),
                             validator: (value) {
-                              final email = value?.trim() ?? '';
-                              if (email.isEmpty) return 'Enter your email.';
-                              if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                                  .hasMatch(email)) {
-                                return 'Enter a valid email address.';
-                              }
-                              return null;
+                              return AtlasValidators.email(value);
                             },
                           ),
                           Divider(
                             height: 1,
                             color: AppTheme.hairline(isDark),
                           ),
-                          TextFormField(
+                          AtlasPasswordField(
                             key: const Key('login-password'),
                             controller: _passwordController,
-                            obscureText: !_isPasswordVisible,
-                            autofillHints: const [AutofillHints.password],
-                            textInputAction: TextInputAction.done,
-                            onFieldSubmitted: (_) => _performLogin(),
-                            style: TextStyle(
-                              fontSize: 15,
-                              color: isDark ? Colors.white : Colors.black,
-                            ),
-                            decoration: InputDecoration(
-                              border: InputBorder.none,
-                              labelText: 'Password',
-                              labelStyle: TextStyle(
-                                fontSize: 13,
-                                color: AppTheme.secondaryText(isDark),
-                              ),
-                              prefixIcon: Icon(
-                                Icons.lock_outline_rounded,
-                                size: 20,
-                                color: AppTheme.secondaryText(isDark),
-                              ),
-                              suffixIcon: IconButton(
-                                key: const Key('toggle-password-visibility'),
-                                tooltip: _isPasswordVisible
-                                    ? 'Hide password'
-                                    : 'Show password',
-                                onPressed: () => setState(
-                                  () =>
-                                      _isPasswordVisible = !_isPasswordVisible,
-                                ),
-                                icon: Icon(
-                                  _isPasswordVisible
-                                      ? Icons.visibility_off_outlined
-                                      : Icons.visibility_outlined,
-                                  size: 20,
-                                  color: AppTheme.secondaryText(isDark),
-                                ),
-                              ),
-                            ),
+                            labelText: 'Password',
+                            prefixIcon: Icons.lock_outline_rounded,
                             validator: (value) => (value ?? '').isEmpty
                                 ? 'Enter your password.'
                                 : null,
+                            autofillHints: const [AutofillHints.password],
+                            textInputAction: TextInputAction.done,
+                            onFieldSubmitted: (_) => _performLogin(),
+                            enabled: !_isLoading,
                           ),
                         ],
                       ),

@@ -6,6 +6,8 @@ import '../widgets/apple_button.dart';
 import '../widgets/apple_bottom_sheet.dart';
 import '../widgets/inset_grouped_list.dart';
 import 'live_workout_screen.dart';
+import 'session_summary_screen.dart';
+import '../utils/firebase_error_mapper.dart';
 
 class ScheduleScreen extends StatefulWidget {
   final AtlasState state;
@@ -48,9 +50,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         return StatefulBuilder(
           builder: (context, setSheetState) {
             final isDark = Theme.of(context).brightness == Brightness.dark;
-            final selectedProgram = widget.state.templates.firstWhere(
-              (program) => program.id == selectedProgramId,
-            );
+            final selectedProgram = widget.state.templates
+                .where((program) => program.id == selectedProgramId)
+                .firstOrNull;
+            if (selectedProgram == null) {
+              return const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('This workout program is no longer available.'),
+              );
+            }
             final formattedDate =
                 '${selectedDate.month}/${selectedDate.day}/${selectedDate.year}';
             final formattedTime =
@@ -167,7 +175,17 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       width: double.infinity,
                       onPressed: () async {
                         final client = widget.state.clients
-                            .firstWhere((c) => c.id == selectedClientId);
+                            .where((c) => c.id == selectedClientId)
+                            .firstOrNull;
+                        if (client == null) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            const SnackBar(
+                              content:
+                                  Text('This client is no longer available.'),
+                            ),
+                          );
+                          return;
+                        }
                         try {
                           await widget.state.addSession(
                             CoachingSession(
@@ -187,12 +205,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                               durationMinutes: selectedProgram.durationMinutes,
                             ),
                           );
-                        } on Exception catch (error) {
+                        } catch (error, stack) {
                           if (!ctx.mounted) return;
                           ScaffoldMessenger.of(ctx).showSnackBar(
                             SnackBar(
-                                content:
-                                    Text('Could not schedule workout: $error')),
+                              content: Text(FirebaseErrorMapper.map(
+                                error,
+                                stackTrace: stack,
+                              )),
+                            ),
                           );
                           return;
                         }
@@ -314,32 +335,51 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                   .copyWith(fontSize: 16.0)),
                           subtitle: Text(
                               '${session.workoutProgramTitle ?? session.workoutType.name.toUpperCase()} · ${session.durationMinutes}m'),
-                          trailing: ApplePillButton(
-                            label: session.status == SessionStatus.completed
-                                ? 'Summary'
-                                : 'Start',
-                            height: 32.0,
-                            onPressed: () {
-                              if (client == null) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                        'This client is no longer available.'),
-                                  ),
-                                );
-                                return;
-                              }
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => LiveWorkoutScreen(
-                                    session: session,
-                                    client: client,
-                                    state: widget.state,
-                                  ),
+                          trailing: session.status == SessionStatus.cancelled
+                              ? const Text('Cancelled')
+                              : ApplePillButton(
+                                  label:
+                                      session.status == SessionStatus.completed
+                                          ? 'Summary'
+                                          : session.status ==
+                                                  SessionStatus.inProgress
+                                              ? 'Resume'
+                                              : 'Start',
+                                  height: 32.0,
+                                  onPressed: () {
+                                    if (session.status ==
+                                        SessionStatus.completed) {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) => SessionSummaryScreen(
+                                            session: session,
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    if (client == null) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'This client is no longer available.',
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => LiveWorkoutScreen(
+                                          session: session,
+                                          client: client,
+                                          state: widget.state,
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
-                              );
-                            },
-                          ),
                         );
                       }).toList(),
               ),

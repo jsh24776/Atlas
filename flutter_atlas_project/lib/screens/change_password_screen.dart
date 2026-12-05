@@ -4,6 +4,9 @@ import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/inset_grouped_list.dart';
+import '../widgets/password_field.dart';
+import '../utils/firebase_error_mapper.dart';
+import '../utils/validators.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
   final AtlasState state;
@@ -52,17 +55,11 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
               : 'Current password is incorrect.';
         });
       }
-    } on StateError catch (error) {
+    } on Object catch (error, stack) {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _error = 'Could not save your password: $error';
-      });
-    } on Exception catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _error = 'Could not save your password: $error';
+        _error = FirebaseErrorMapper.map(error, stackTrace: stack);
       });
     }
   }
@@ -94,6 +91,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                 constraints: const BoxConstraints(maxWidth: 440),
                 child: Form(
                   key: _formKey,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -110,47 +108,32 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                         child: Column(
                           children: [
                             if (!isRequired) ...[
-                              TextFormField(
+                              AtlasPasswordField(
                                 key: const Key('current-password'),
                                 controller: _currentPasswordController,
-                                obscureText: true,
-                                decoration: const InputDecoration(
-                                  border: InputBorder.none,
-                                  labelText: 'Current password',
-                                ),
-                                validator: (value) =>
-                                    (value ?? '').isEmpty ? 'Required.' : null,
+                                labelText: 'Current password',
+                                validator: (value) => (value ?? '').isEmpty
+                                    ? 'Password is required'
+                                    : null,
                               ),
                               Divider(color: AppTheme.hairline(isDark)),
                             ],
-                            TextFormField(
+                            AtlasPasswordField(
                               key: const Key('new-password'),
                               controller: _newPasswordController,
-                              obscureText: true,
-                              decoration: const InputDecoration(
-                                border: InputBorder.none,
-                                labelText: 'New password',
-                              ),
-                              validator: (value) {
-                                if ((value ?? '').trim().length < 8) {
-                                  return 'Use at least 8 characters.';
-                                }
-                                return null;
-                              },
+                              labelText: 'New password',
+                              validator: AtlasValidators.password,
                             ),
                             Divider(color: AppTheme.hairline(isDark)),
-                            TextFormField(
+                            AtlasPasswordField(
                               key: const Key('confirm-password'),
                               controller: _confirmPasswordController,
-                              obscureText: true,
-                              decoration: const InputDecoration(
-                                border: InputBorder.none,
-                                labelText: 'Confirm new password',
-                              ),
+                              labelText: 'Confirm new password',
                               validator: (value) =>
-                                  value != _newPasswordController.text
-                                      ? 'Passwords do not match.'
-                                      : null,
+                                  AtlasValidators.confirmPassword(
+                                value,
+                                _newPasswordController.text,
+                              ),
                             ),
                           ],
                         ),

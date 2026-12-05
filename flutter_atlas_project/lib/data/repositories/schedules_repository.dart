@@ -39,5 +39,15 @@ class SchedulesRepository {
   Future<void> update(AtlasScheduleDocument schedule) =>
       _schedules.doc(schedule.id).update(schedule.toMap());
 
+  Future<void> updateStatus(
+    String scheduleId, {
+    required String status,
+    required String appStatus,
+  }) =>
+      _schedules.doc(scheduleId).update({
+        'status': status,
+        'appStatus': appStatus,
+      });
+
   Future<void> delete(String scheduleId) => _schedules.doc(scheduleId).delete();
 }

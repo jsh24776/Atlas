@@ -31,7 +31,10 @@ service cloud.firestore {
     }
 
     function belongsToGym(gymId) {
-      return hasProfile() && myProfile().gymId == gymId;
+      // Archived (inactive) accounts lose access to gym data.
+      return hasProfile()
+          && myProfile().gymId == gymId
+          && myProfile().isActive == true;
     }
 
     function isGymAdmin(gymId) {
@@ -62,7 +65,8 @@ service cloud.firestore {
 
     function clientInGym(clientId, gymId) {
       let path = clientPath(clientId);
-      return exists(path) && get(path).data.gymId == gymId;
+      return (exists(path) && get(path).data.gymId == gymId)
+          || (existsAfter(path) && getAfter(path).data.gymId == gymId);
     }
 
     function clientAssignedToCoach(clientId, gymId, coachId) {
@@ -93,12 +97,14 @@ service cloud.firestore {
               == beforeClient.completedSessionsCount + 1;
     }
 
-    function validCoachScheduleCompletion(gymId) {
+    // Checked from the schedule side: the same write must also point the
+    // client at this session. The client rule then validates the counts.
+    function validCoachScheduleCompletion(scheduleId, clientId) {
       return request.resource.data.status != 'completed'
-          || validCoachClientCountUpdate(
-              gymId,
-              resource.data.clientId
-          );
+          || (get(clientPath(clientId)).data.get('lastCompletedSessionId', null)
+                  != scheduleId
+              && getAfter(clientPath(clientId)).data.lastCompletedSessionId
+                  == scheduleId);
     }
 
     function coachCreatedValidCommission(commission) {
@@ -115,6 +121,7 @@ service cloud.firestore {
           && commission.createdAt is timestamp
           && get(path).data.gymId == commission.gymId
           && get(path).data.coachId == request.auth.uid
+          && get(path).data.status != 'completed'
           && getAfter(path).data.status == 'completed'
           && clientAssignedToCoach(
               get(path).data.clientId,
@@ -159,6 +166,7 @@ service cloud.firestore {
                     'name',
                     'phone',
                     'photoUrl',
+                    'photoBase64',
                     'coachSpecialty',
                     'certifications',
                     'passwordChangeRequired'
@@ -216,14 +224,22 @@ service cloud.firestore {
               && request.resource.data.gymId == resource.data.gymId
               && request.resource.data.assignedCoachId
                   == resource.data.assignedCoachId
-              && request.resource.data.diff(resource.data)
-                  .affectedKeys()
-                  .hasOnly([
-                    'sessionsRemaining',
-                    'completedSessionsCount',
-                    'lastCompletedSessionId'
-                  ])
-              && validCoachClientCountUpdate(resource.data.gymId, clientId));
+              && ((request.resource.data.diff(resource.data)
+                      .affectedKeys()
+                      .hasOnly([
+                        'sessionsRemaining',
+                        'completedSessionsCount',
+                        'lastCompletedSessionId'
+                      ])
+                  && validCoachClientCountUpdate(resource.data.gymId, clientId))
+                  || request.resource.data.diff(resource.data)
+                      .affectedKeys()
+                      .hasOnly([
+                        'assignedWorkoutProgramId',
+                        'assignedWorkoutProgramTitle',
+                        'assignedExercises',
+                        'currentWorkoutType'
+                      ])));
 
       allow delete: if isGymAdmin(resource.data.gymId);
 
@@ -237,6 +253,7 @@ service cloud.firestore {
                 ));
 
         allow create: if request.resource.data.gymId is string
+            && clientInGym(clientId, request.resource.data.gymId)
             && (isGymAdmin(request.resource.data.gymId)
                 || (isGymCoach(request.resource.data.gymId)
                     && request.resource.data.recordedBy == request.auth.uid
@@ -332,6 +349,7 @@ service cloud.firestore {
           && request.resource.data.gymId == resource.data.gymId
           || (isGymCoach(resource.data.gymId)
               && resource.data.coachId == request.auth.uid
+              && resource.data.status != 'completed'
               && request.resource.data.gymId == resource.data.gymId
               && request.resource.data.coachId == resource.data.coachId
               && request.resource.data.clientId == resource.data.clientId
@@ -347,14 +365,14 @@ service cloud.firestore {
                     'workoutType',
                     'workoutProgramId',
                     'workoutProgramTitle',
-                    'location',
-                    'sessionValue'
+                    'location'
                   ])
               && request.resource.data.status in [
                   'scheduled', 'completed', 'cancelled', 'no_show'
               ]
               && validCoachScheduleCompletion(
-                  resource.data.gymId
+                  scheduleId,
+                  resource.data.clientId
               ));
 
       allow delete: if isGymAdmin(resource.data.gymId)
@@ -427,8 +445,8 @@ service cloud.firestore {
           || (isGymCoach(resource.data.gymId)
               && resource.data.coachId == request.auth.uid);
 
-      // Coach creation is held to admin-only until the session-completion
-      // commission write behavior is confirmed. Admins may create pending rows.
+      // Admins may create pending rows. Coaches may create one only in the
+      // same write that completes their own session.
       allow create: if isGymAdmin(request.resource.data.gymId)
           && request.resource.data.amount is number
           && request.resource.data.status == 'pending'

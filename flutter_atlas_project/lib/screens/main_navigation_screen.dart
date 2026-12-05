@@ -33,8 +33,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               TodayScreen(
                 state: widget.state,
                 onOpenClientDetail: (id) {
-                  final client =
-                      widget.state.clients.firstWhere((c) => c.id == id);
+                  final client = widget.state.clients
+                      .where((c) => c.id == id)
+                      .firstOrNull;
+                  if (client == null) return;
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => ClientDetailScreen(

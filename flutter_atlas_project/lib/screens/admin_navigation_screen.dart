@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/apple_bottom_nav_bar.dart';
+import '../utils/firebase_error_mapper.dart';
+import '../utils/validators.dart';
 import 'admin_overview_screen.dart';
 import 'admin_coaches_screen.dart';
 import 'admin_clients_screen.dart';
@@ -31,6 +33,80 @@ class _AdminNavigationScreenState extends State<AdminNavigationScreen> {
     }
   }
 
+  Future<void> _showAdminProfileDialog() async {
+    final profile = widget.state.currentUserDocument;
+    if (profile == null) return;
+    final formKey = GlobalKey<FormState>();
+    final nameController = TextEditingController(text: profile.name);
+    final phoneController = TextEditingController(text: profile.phone ?? '');
+    var isSaving = false;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Edit admin profile'),
+          content: Form(
+            key: formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: nameController,
+                  decoration: const InputDecoration(labelText: 'Full name'),
+                  validator: AtlasValidators.fullName,
+                ),
+                TextFormField(
+                  controller: phoneController,
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: AtlasValidators.phoneInputFormatters,
+                  decoration: const InputDecoration(labelText: 'Phone number'),
+                  validator: AtlasValidators.phone,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSaving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: isSaving
+                  ? null
+                  : () async {
+                      if (formKey.currentState?.validate() != true) return;
+                      setDialogState(() => isSaving = true);
+                      try {
+                        await widget.state.updateAdminProfile(
+                          name: nameController.text,
+                          phone: phoneController.text,
+                        );
+                      } catch (error, stack) {
+                        if (!mounted) return;
+                        setDialogState(() => isSaving = false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(FirebaseErrorMapper.map(
+                              error,
+                              stackTrace: stack,
+                            )),
+                          ),
+                        );
+                        return;
+                      }
+                      if (dialogContext.mounted) Navigator.pop(dialogContext);
+                    },
+              child: Text(isSaving ? 'Saving…' : 'Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameController.dispose();
+    phoneController.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -43,7 +119,11 @@ class _AdminNavigationScreenState extends State<AdminNavigationScreen> {
         onNavigateToFinance: () => setState(() => _currentIndex = 4),
       ),
       AdminCoachesScreen(state: widget.state),
-      AdminClientsScreen(state: widget.state),
+      AdminClientsScreen(
+        state: widget.state,
+        onNavigateToCoaches: () => setState(() => _currentIndex = 1),
+        onNavigateToPackages: () => setState(() => _currentIndex = 3),
+      ),
       AdminPackagesScreen(state: widget.state),
       AdminFinanceScreen(state: widget.state),
       AdminReportsScreen(state: widget.state),
@@ -84,6 +164,15 @@ class _AdminNavigationScreenState extends State<AdminNavigationScreen> {
                   ),
                 ),
                 const Spacer(),
+                IconButton(
+                  tooltip: 'Edit Profile',
+                  visualDensity: VisualDensity.compact,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 44, height: 44),
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.account_circle_outlined, size: 20),
+                  onPressed: _showAdminProfileDialog,
+                ),
                 IconButton(
                   tooltip: 'Toggle Theme',
                   visualDensity: VisualDensity.compact,

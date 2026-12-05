@@ -4,11 +4,20 @@ import '../models/atlas_models.dart';
 import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
+import '../utils/firebase_error_mapper.dart';
+import '../utils/validators.dart';
 
 class AdminClientsScreen extends StatefulWidget {
   final AtlasState state;
+  final VoidCallback? onNavigateToPackages;
+  final VoidCallback? onNavigateToCoaches;
 
-  const AdminClientsScreen({super.key, required this.state});
+  const AdminClientsScreen({
+    super.key,
+    required this.state,
+    this.onNavigateToPackages,
+    this.onNavigateToCoaches,
+  });
 
   @override
   State<AdminClientsScreen> createState() => _AdminClientsScreenState();
@@ -18,14 +27,18 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
   String _searchQuery = '';
   String _clientFilter = 'Active';
 
-  void _showClientError(Object error) {
+  void _showClientError(Object error, {StackTrace? stackTrace}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Could not update client: $error')),
+      SnackBar(content: Text(FirebaseErrorMapper.map(error, stackTrace: stackTrace))),
     );
   }
 
   void _showEditClientSheet(Client client) {
+    final formKey = GlobalKey<FormState>();
+    String? duplicateEmailError;
+    String? duplicatePhoneError;
+    var isSaving = false;
     final nameCtrl = TextEditingController(text: client.name);
     final ageCtrl = TextEditingController(text: '${client.age}');
     final weightCtrl = TextEditingController(text: '${client.weightKg}');
@@ -56,7 +69,10 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                   const BorderRadius.vertical(top: Radius.circular(24)),
             ),
             child: SingleChildScrollView(
-              child: Column(
+              child: Form(
+                key: formKey,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -115,18 +131,25 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                   ),
                   const SizedBox(height: 10),
                   _buildInput(
-                      'Email Address', emailCtrl, Icons.mail_outline, isDark),
+                    'Email Address', emailCtrl, Icons.mail_outline, isDark,
+                    serverError: duplicateEmailError,
+                    onChanged: (_) => setSheetState(() => duplicateEmailError = null),
+                  ),
                   const SizedBox(height: 10),
                   _buildInput(
-                      'Phone Number', phoneCtrl, Icons.phone_outlined, isDark),
+                    'Phone Number', phoneCtrl, Icons.phone_outlined, isDark,
+                    serverError: duplicatePhoneError,
+                    onChanged: (_) => setSheetState(() => duplicatePhoneError = null),
+                  ),
                   const SizedBox(height: 10),
                   _buildInput(
                       'Primary Goal', goalCtrl, Icons.flag_outlined, isDark),
                   const SizedBox(height: 20),
                   ApplePillButton(
-                    label: 'Save Client Details',
+                    label: isSaving ? 'Saving…' : 'Save Client Details',
                     width: double.infinity,
-                    onPressed: () async {
+                    onPressed: isSaving ? null : () async {
+                      if (formKey.currentState?.validate() != true) return;
                       final age = int.tryParse(ageCtrl.text.trim());
                       final weight = double.tryParse(weightCtrl.text.trim());
                       if (nameCtrl.text.trim().isEmpty ||
@@ -153,10 +176,21 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                         goal: goalCtrl.text.trim(),
                       );
                       try {
+                        setSheetState(() => isSaving = true);
                         await widget.state.updateClient(updated);
-                      } on Exception catch (error) {
+                      } catch (error, stack) {
                         if (!ctx.mounted) return;
-                        _showClientError(error);
+                        setSheetState(() => isSaving = false);
+                        if (error is AtlasAppException &&
+                            error.field == 'email') {
+                          setSheetState(() =>
+                              duplicateEmailError = error.message);
+                        } else if (error is AtlasAppException &&
+                            error.field == 'phone') {
+                          setSheetState(() =>
+                              duplicatePhoneError = error.message);
+                        }
+                        _showClientError(error, stackTrace: stack);
                         return;
                       }
                       if (!ctx.mounted) return;
@@ -165,6 +199,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                   ),
                 ],
               ),
+            ),
             ),
           );
         },
@@ -210,8 +245,8 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
         client.id,
         isActive: !shouldArchive,
       );
-    } on Exception catch (error) {
-      _showClientError(error);
+    } catch (error, stack) {
+      _showClientError(error, stackTrace: stack);
     }
   }
 
@@ -238,8 +273,8 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
     if (confirmed != true || !mounted) return;
     try {
       await widget.state.deleteClient(client.id);
-    } on Exception catch (error) {
-      _showClientError(error);
+    } catch (error, stack) {
+      _showClientError(error, stackTrace: stack);
     }
   }
 
@@ -332,9 +367,9 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                         client.id,
                         newCoachId,
                       );
-                    } on Exception catch (error) {
+                    } catch (error, stack) {
                       if (!ctx.mounted) return;
-                      _showClientError(error);
+                      _showClientError(error, stackTrace: stack);
                       return;
                     }
                     if (!ctx.mounted) return;
@@ -355,7 +390,31 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
         widget.state.coaches.where((coach) => coach.isActive).toList();
     if (activeCoaches.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add an active coach before onboarding.')),
+        SnackBar(
+          content: const Text('Create a coach first.'),
+          action: widget.onNavigateToCoaches == null
+              ? null
+              : SnackBarAction(
+                  label: 'Create coach',
+                  onPressed: widget.onNavigateToCoaches!,
+                ),
+        ),
+      );
+      return;
+    }
+    final activePackages =
+        widget.state.packages.where((package) => package.isActive).toList();
+    if (activePackages.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Create a package first.'),
+          action: widget.onNavigateToPackages == null
+              ? null
+              : SnackBarAction(
+                  label: 'Create package',
+                  onPressed: widget.onNavigateToPackages!,
+                ),
+        ),
       );
       return;
     }
@@ -365,8 +424,12 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
     final phoneCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
     final goalCtrl = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    String? duplicateEmailError;
+    String? duplicatePhoneError;
+    var isSaving = false;
     String selectedCoachId = activeCoaches.first.id;
-    String selectedPackageId = widget.state.packages.first.id;
+    String selectedPackageId = activePackages.first.id;
 
     showModalBottomSheet(
       context: context,
@@ -388,7 +451,10 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                   const BorderRadius.vertical(top: Radius.circular(24)),
             ),
             child: SingleChildScrollView(
-              child: Column(
+              child: Form(
+                key: formKey,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -437,10 +503,16 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                   ),
                   const SizedBox(height: 10),
                   _buildInput(
-                      'Email Address', emailCtrl, Icons.mail_outline, isDark),
+                    'Email Address', emailCtrl, Icons.mail_outline, isDark,
+                    serverError: duplicateEmailError,
+                    onChanged: (_) => setSheetState(() => duplicateEmailError = null),
+                  ),
                   const SizedBox(height: 10),
                   _buildInput(
-                      'Phone Number', phoneCtrl, Icons.phone_outlined, isDark),
+                    'Phone Number', phoneCtrl, Icons.phone_outlined, isDark,
+                    serverError: duplicatePhoneError,
+                    onChanged: (_) => setSheetState(() => duplicatePhoneError = null),
+                  ),
                   const SizedBox(height: 10),
                   _buildInput(
                       'Primary Goal', goalCtrl, Icons.flag_outlined, isDark),
@@ -479,7 +551,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                           borderRadius: BorderRadius.circular(12),
                           borderSide: BorderSide.none),
                     ),
-                    items: widget.state.packages
+                    items: activePackages
                         .map((p) => DropdownMenuItem(
                             value: p.id,
                             child: Text(
@@ -490,9 +562,10 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                   ),
                   const SizedBox(height: 20),
                   ApplePillButton(
-                    label: 'Register & Assign Client',
+                    label: isSaving ? 'Saving…' : 'Register & Assign Client',
                     width: double.infinity,
-                    onPressed: () async {
+                    onPressed: isSaving ? null : () async {
+                      if (formKey.currentState?.validate() != true) return;
                       final age = int.tryParse(ageCtrl.text.trim());
                       final weight = double.tryParse(weightCtrl.text.trim());
                       if (nameCtrl.text.trim().isEmpty ||
@@ -510,7 +583,15 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                         return;
                       }
                       final selectedPkg = widget.state.packages
-                          .firstWhere((p) => p.id == selectedPackageId);
+                          .where((p) => p.id == selectedPackageId)
+                          .firstOrNull;
+                      if (selectedPkg == null) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          const SnackBar(
+                              content: Text('Select an available package.')),
+                        );
+                        return;
+                      }
                       final newClient = Client(
                         id: 'client_${DateTime.now().microsecondsSinceEpoch}',
                         name: nameCtrl.text.trim(),
@@ -539,10 +620,21 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                         paymentStatus: PaymentStatus.paid,
                       );
                       try {
+                        setSheetState(() => isSaving = true);
                         await widget.state.addClient(newClient);
-                      } on Exception catch (error) {
+                      } catch (error, stack) {
                         if (!ctx.mounted) return;
-                        _showClientError(error);
+                        setSheetState(() => isSaving = false);
+                        if (error is AtlasAppException &&
+                            error.field == 'email') {
+                          setSheetState(() =>
+                              duplicateEmailError = error.message);
+                        } else if (error is AtlasAppException &&
+                            error.field == 'phone') {
+                          setSheetState(() =>
+                              duplicatePhoneError = error.message);
+                        }
+                        _showClientError(error, stackTrace: stack);
                         return;
                       }
                       if (!ctx.mounted) return;
@@ -551,6 +643,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                   ),
                 ],
               ),
+            ),
             ),
           );
         },
@@ -573,14 +666,33 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
     IconData icon,
     bool isDark, {
     TextInputType? keyboardType,
+    String? serverError,
+    ValueChanged<String>? onChanged,
   }) {
-    return TextField(
+    final validator = switch (label) {
+      'Full Name' => AtlasValidators.fullName,
+      'Email Address' => AtlasValidators.email,
+      'Phone Number' => AtlasValidators.phone,
+      _ => null,
+    };
+    return TextFormField(
       controller: ctrl,
-      keyboardType: keyboardType,
+      keyboardType: keyboardType ?? switch (label) {
+        'Email Address' => TextInputType.emailAddress,
+        'Phone Number' => TextInputType.phone,
+        _ => null,
+      },
+      inputFormatters: label == 'Phone Number'
+          ? AtlasValidators.phoneInputFormatters
+          : null,
+      validator: validator,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      onChanged: onChanged,
       style:
           TextStyle(fontSize: 14, color: isDark ? Colors.white : Colors.black),
       decoration: InputDecoration(
         labelText: label,
+        errorText: serverError,
         prefixIcon: Icon(icon, size: 18),
         filled: true,
         fillColor: isDark ? const Color(0xFF1C1C1E) : const Color(0xFFF2F2F7),
@@ -730,12 +842,12 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
               ),
             ),
           ...filteredClients.map((client) {
-            final coach = widget.state.coaches.firstWhere(
-                (c) => c.id == client.coachId,
-                orElse: () => widget.state.coaches.first);
-            final package = widget.state.packages.firstWhere(
-                (p) => p.id == client.packageId,
-                orElse: () => widget.state.packages.first);
+            final coach = widget.state.coaches
+                .where((c) => c.id == client.coachId)
+                .firstOrNull;
+            final package = widget.state.packages
+                .where((p) => p.id == client.packageId)
+                .firstOrNull;
             final isLow = client.isLowOnSessions;
             final isZero = client.remainingSessions <= 0;
 
@@ -771,7 +883,9 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                               ? const Color(0xFF2C2C2E)
                               : const Color(0xFFE5E5EA),
                           child: Text(
-                            client.name.substring(0, 1),
+                            client.name.isEmpty
+                                ? '?'
+                                : client.name.substring(0, 1),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w700, fontSize: 16),
                           ),
@@ -873,7 +987,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                coach.name,
+                                coach?.name ?? 'Coach unavailable',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -898,7 +1012,8 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                package.title.split(' ')[0],
+                                package?.title.split(' ').firstOrNull ??
+                                    'No package',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(

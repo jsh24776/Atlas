@@ -9,6 +9,9 @@ import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/inset_grouped_list.dart';
+import '../widgets/password_field.dart';
+import '../utils/validators.dart';
+import '../utils/firebase_error_mapper.dart';
 
 class GymRegistrationScreen extends StatefulWidget {
   final AtlasState state;
@@ -35,10 +38,9 @@ class _GymRegistrationScreenState extends State<GymRegistrationScreen> {
   final _confirmPassword = TextEditingController();
   int _step = 0;
   bool _isLoading = false;
-  bool _passwordVisible = false;
-  bool _confirmPasswordVisible = false;
   String? _gymLogoPath;
   String? _error;
+  String? _ownerEmailError;
 
   @override
   void dispose() {
@@ -59,14 +61,7 @@ class _GymRegistrationScreenState extends State<GymRegistrationScreen> {
   String? _required(String? value, String label) =>
       (value?.trim().isEmpty ?? true) ? 'Enter $label.' : null;
 
-  String? _emailValidator(String? value) {
-    final email = value?.trim() ?? '';
-    if (email.isEmpty) return 'Enter an email address.';
-    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-      return 'Enter a valid email address.';
-    }
-    return null;
-  }
+  String? _emailValidator(String? value) => AtlasValidators.email(value);
 
   Future<void> _chooseLogo() async {
     try {
@@ -119,16 +114,20 @@ class _GymRegistrationScreenState extends State<GymRegistrationScreen> {
       );
       if (!mounted) return;
       HapticFeedback.mediumImpact();
-    } on ArgumentError catch (error) {
+    } on Object catch (error, stack) {
+      final message = FirebaseErrorMapper.map(error, stackTrace: stack);
       setState(() {
         _isLoading = false;
-        _error = error.message.toString();
+        _error = message;
+        if (error is AtlasAppException && error.field == 'email') {
+          _ownerEmailError = message;
+        }
       });
-    } on StateError catch (error) {
-      setState(() {
-        _isLoading = false;
-        _error = error.message;
-      });
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(message)));
+      }
     }
   }
 
@@ -142,6 +141,8 @@ class _GymRegistrationScreenState extends State<GymRegistrationScreen> {
     Widget? suffixIcon,
     int maxLines = 1,
     ValueChanged<String>? onChanged,
+    List<TextInputFormatter>? inputFormatters,
+    String? errorText,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return TextFormField(
@@ -152,9 +153,12 @@ class _GymRegistrationScreenState extends State<GymRegistrationScreen> {
       obscureText: obscureText,
       maxLines: obscureText ? 1 : maxLines,
       onChanged: onChanged,
+      inputFormatters: inputFormatters,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       style: TextStyle(color: isDark ? Colors.white : Colors.black),
       decoration: InputDecoration(
         labelText: label,
+        errorText: errorText,
         suffixIcon: suffixIcon,
       ),
     );
@@ -191,8 +195,9 @@ class _GymRegistrationScreenState extends State<GymRegistrationScreen> {
                   controller: _gymPhone,
                   label: 'Gym contact number *',
                   validator: (value) =>
-                      _required(value, 'a gym contact number'),
+                      AtlasValidators.phone(value),
                   keyboardType: TextInputType.phone,
+                  inputFormatters: AtlasValidators.phoneInputFormatters,
                 ),
                 _textField(
                   key: const Key('registration-gym-address'),
@@ -258,7 +263,7 @@ class _GymRegistrationScreenState extends State<GymRegistrationScreen> {
                   key: const Key('registration-owner-name'),
                   controller: _ownerName,
                   label: 'Full name *',
-                  validator: (value) => _required(value, 'your full name'),
+                  validator: AtlasValidators.fullName,
                 ),
                 _textField(
                   key: const Key('registration-owner-email'),
@@ -266,13 +271,16 @@ class _GymRegistrationScreenState extends State<GymRegistrationScreen> {
                   label: 'Email address *',
                   validator: _emailValidator,
                   keyboardType: TextInputType.emailAddress,
+                  errorText: _ownerEmailError,
+                  onChanged: (_) => setState(() => _ownerEmailError = null),
                 ),
                 _textField(
                   key: const Key('registration-owner-phone'),
                   controller: _ownerPhone,
                   label: 'Contact number *',
-                  validator: (value) => _required(value, 'a contact number'),
+                  validator: AtlasValidators.phone,
                   keyboardType: TextInputType.phone,
+                  inputFormatters: AtlasValidators.phoneInputFormatters,
                 ),
                 _textField(
                   key: const Key('registration-owner-username'),
@@ -280,27 +288,13 @@ class _GymRegistrationScreenState extends State<GymRegistrationScreen> {
                   label: 'Username (optional)',
                   validator: (_) => null,
                 ),
-                _textField(
+                AtlasPasswordField(
                   key: const Key('registration-owner-password'),
                   controller: _password,
-                  label: 'Password * (at least 8 characters)',
-                  validator: (value) {
-                    if ((value ?? '').length < 8) {
-                      return 'Use at least 8 characters.';
-                    }
-                    return null;
-                  },
-                  obscureText: !_passwordVisible,
+                  labelText: 'Password * (at least 8 characters)',
+                  validator: AtlasValidators.password,
                   onChanged: (_) => setState(() {}),
-                  suffixIcon: IconButton(
-                    tooltip:
-                        _passwordVisible ? 'Hide password' : 'Show password',
-                    onPressed: () =>
-                        setState(() => _passwordVisible = !_passwordVisible),
-                    icon: Icon(_passwordVisible
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined),
-                  ),
+                  filled: true,
                 ),
                 if (password.isNotEmpty) ...[
                   Padding(
@@ -329,25 +323,13 @@ class _GymRegistrationScreenState extends State<GymRegistrationScreen> {
                     ),
                   ),
                 ],
-                _textField(
+                AtlasPasswordField(
                   key: const Key('registration-owner-confirm-password'),
                   controller: _confirmPassword,
-                  label: 'Confirm password *',
-                  validator: (value) => value != _password.text
-                      ? 'Passwords do not match.'
-                      : null,
-                  obscureText: !_confirmPasswordVisible,
-                  suffixIcon: IconButton(
-                    tooltip: _confirmPasswordVisible
-                        ? 'Hide password'
-                        : 'Show password',
-                    onPressed: () => setState(
-                      () => _confirmPasswordVisible = !_confirmPasswordVisible,
-                    ),
-                    icon: Icon(_confirmPasswordVisible
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined),
-                  ),
+                  labelText: 'Confirm password *',
+                  validator: (value) =>
+                      AtlasValidators.confirmPassword(value, _password.text),
+                  filled: true,
                 ),
                 const SizedBox(height: 12),
               ],

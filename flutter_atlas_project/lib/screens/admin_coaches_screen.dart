@@ -7,6 +7,9 @@ import '../widgets/apple_button.dart';
 import '../widgets/coach_avatar_image.dart';
 import '../widgets/inset_grouped_list.dart';
 import '../widgets/apple_segmented_control.dart';
+import '../widgets/password_field.dart';
+import '../utils/firebase_error_mapper.dart';
+import '../utils/validators.dart';
 import 'admin_coach_detail_screen.dart';
 
 class AdminCoachesScreen extends StatefulWidget {
@@ -26,9 +29,12 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
     final nameCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
     final temporaryPasswordCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController(text: '+1 (415) ');
+    final phoneCtrl = TextEditingController();
     final specialtyCtrl = TextEditingController();
     final rateCtrl = TextEditingController(text: '40');
+    final formKey = GlobalKey<FormState>();
+    String? duplicateEmailError;
+    bool isSaving = false;
     CommissionType commType = CommissionType.percentage;
 
     showModalBottomSheet(
@@ -50,7 +56,10 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
               borderRadius:
                   const BorderRadius.vertical(top: Radius.circular(24)),
             ),
-            child: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -80,14 +89,17 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
                       context, 'Full Name', nameCtrl, Icons.person_outline),
                   const SizedBox(height: 10),
                   _buildInput(
-                      context, 'Email Address', emailCtrl, Icons.mail_outline),
+                    context, 'Email Address', emailCtrl, Icons.mail_outline,
+                    serverError: duplicateEmailError,
+                    onChanged: (_) => setSheetState(() => duplicateEmailError = null),
+                  ),
                   const SizedBox(height: 10),
-                  _buildInput(
-                    context,
-                    'Temporary Password (8+ characters)',
-                    temporaryPasswordCtrl,
-                    Icons.lock_outline,
-                    obscureText: true,
+                  AtlasPasswordField(
+                    controller: temporaryPasswordCtrl,
+                    labelText: 'Temporary Password (8+ characters)',
+                    prefixIcon: Icons.lock_outline,
+                    validator: AtlasValidators.password,
+                    filled: true,
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -152,9 +164,10 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
                   ),
                   const SizedBox(height: 20),
                   AppleButton(
-                    label: 'Confirm & Enlist Coach',
+                    label: isSaving ? 'Creating…' : 'Confirm & Enlist Coach',
                     isFullWidth: true,
-                    onPressed: () async {
+                    onPressed: isSaving ? null : () async {
+                      if (formKey.currentState?.validate() != true) return;
                       final email = emailCtrl.text.trim();
                       if (nameCtrl.text.trim().isEmpty ||
                           !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
@@ -185,34 +198,35 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
                         joinedDate: DateTime.now(),
                       );
                       final bool added;
+                      setSheetState(() => isSaving = true);
                       try {
                         added = await widget.state.addCoach(
                           newCoach,
                           temporaryPassword: temporaryPasswordCtrl.text,
                         );
-                      } on StateError catch (error) {
+                      } on Object catch (error, stack) {
                         if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Could not create coach: $error'),
-                          ),
+                        final message = FirebaseErrorMapper.map(
+                          error,
+                          stackTrace: stack,
                         );
-                        return;
-                      } on Exception catch (error) {
-                        if (!context.mounted) return;
+                        setSheetState(() => isSaving = false);
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Could not create coach: $error'),
+                            content: Text('Could not create coach: $message'),
                           ),
                         );
                         return;
                       }
                       if (!context.mounted || !ctx.mounted) return;
                       if (!added) {
+                        setSheetState(() => isSaving = false);
+                        setSheetState(() =>
+                            duplicateEmailError = 'This email is already taken');
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text(
-                              'A coach account with this email already exists.',
+                              'This email is already taken',
                             ),
                           ),
                         );
@@ -224,6 +238,7 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
                 ],
               ),
             ),
+            ),
           );
         },
       ),
@@ -232,15 +247,34 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
 
   static Widget _buildInput(BuildContext context, String label,
       TextEditingController ctrl, IconData icon,
-      {bool obscureText = false}) {
+      {String? serverError, ValueChanged<String>? onChanged}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return TextField(
+    final validator = switch (label) {
+      'Full Name' => AtlasValidators.fullName,
+      'Email Address' => AtlasValidators.email,
+      'Phone Number' => AtlasValidators.phone,
+      _ => null,
+    };
+    return TextFormField(
       controller: ctrl,
-      obscureText: obscureText,
+      keyboardType: label == 'Email Address'
+          ? TextInputType.emailAddress
+          : label == 'Phone Number'
+              ? TextInputType.phone
+              : label.contains('Rate')
+                  ? TextInputType.number
+                  : null,
+      inputFormatters: label == 'Phone Number'
+          ? AtlasValidators.phoneInputFormatters
+          : null,
+      validator: validator,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      onChanged: onChanged,
       style:
           TextStyle(fontSize: 14, color: isDark ? Colors.white : Colors.black),
       decoration: InputDecoration(
         labelText: label,
+        errorText: serverError,
         prefixIcon: Icon(icon, size: 18),
         filled: true,
         fillColor: isDark ? const Color(0xFF1C1C1E) : const Color(0xFFF2F2F7),
@@ -371,8 +405,10 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
                                   ? const Color(0xFF2C2C2E)
                                   : const Color(0xFFE5E5EA),
                               backgroundImage:
-                                  coachAvatarImageProvider(coach.avatarUrl),
-                              child: coach.avatarUrl == null
+                                  coachAvatarImageProvider(coach.avatarUrl,
+                                      photoBase64: coach.photoBase64),
+                              child: coach.avatarUrl == null &&
+                                      coach.photoBase64 == null
                                   ? Text(coach.name.substring(0, 1),
                                       style: const TextStyle(
                                           fontWeight: FontWeight.bold,

@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/apple_segmented_control.dart';
 import '../widgets/inset_grouped_list.dart';
+import '../utils/firebase_error_mapper.dart';
 import 'live_workout_screen.dart';
 
 class ClientDetailScreen extends StatefulWidget {
@@ -21,34 +22,141 @@ class ClientDetailScreen extends StatefulWidget {
 
 class _ClientDetailScreenState extends State<ClientDetailScreen> {
   String _activeTab = 'Workout';
+  late String? _assignedProgramId;
+  bool _isStartingWorkout = false;
 
-  void _startWorkoutWithClient() {
-    HapticFeedback.mediumImpact();
-    final session = CoachingSession(
-      id: 'session_${DateTime.now().millisecondsSinceEpoch}',
-      clientId: widget.client.id,
-      clientName: widget.client.name,
-      workoutType: widget.client.currentWorkoutType,
-      date: DateTime.now(),
-      startTime: 'Now',
-      durationMinutes: 60,
-      status: SessionStatus.inProgress,
-    );
+  @override
+  void initState() {
+    super.initState();
+    _assignedProgramId = widget.client.assignedWorkoutProgramId;
+  }
 
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => LiveWorkoutScreen(
-          session: session,
-          client: widget.client,
-          state: widget.state,
+  Future<void> _chooseWorkoutProgram() async {
+    final programs = widget.state.templates;
+    if (programs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Create a workout program first.')),
+      );
+      return;
+    }
+    final program = await showModalBottomSheet<WorkoutTemplate>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final item in programs)
+              ListTile(
+                title: Text(item.title),
+                subtitle: Text('${item.exercises.length} exercises'),
+                onTap: () => Navigator.pop(ctx, item),
+              ),
+          ],
         ),
       ),
     );
+    if (program == null || !mounted) return;
+    try {
+      await widget.state.assignWorkoutProgramToClient(
+        clientId: widget.client.id,
+        workoutProgramId: program.id,
+      );
+      if (mounted) setState(() => _assignedProgramId = program.id);
+    } catch (error, stack) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(FirebaseErrorMapper.map(error, stackTrace: stack))),
+      );
+    }
+  }
+
+  Future<void> _startWorkoutWithClient() async {
+    if (_isStartingWorkout) return;
+    final client = widget.state.clients
+            .where((item) => item.id == widget.client.id)
+            .firstOrNull ??
+        widget.client;
+    final assignedCoach = widget.state.coaches
+        .where((coach) => coach.id == client.coachId && coach.isActive)
+        .firstOrNull;
+    if (assignedCoach == null ||
+        (widget.state.currentRole == UserRole.coach &&
+            widget.state.currentCoachId != assignedCoach.id)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('This client does not have an active coach assigned.'),
+        ),
+      );
+      return;
+    }
+    if (client.assignedExercises.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Assign workout exercises before starting a session.'),
+        ),
+      );
+      return;
+    }
+
+    final assignedProgramId =
+        client.assignedWorkoutProgramId ?? _assignedProgramId;
+    final assignedProgram = widget.state.templates
+        .where((program) => program.id == assignedProgramId)
+        .firstOrNull;
+    final now = DateTime.now();
+    final session = CoachingSession(
+      id: 's_${now.microsecondsSinceEpoch}',
+      clientId: client.id,
+      clientName: client.name,
+      coachId: assignedCoach.id,
+      workoutType: client.currentWorkoutType,
+      workoutProgramId: assignedProgram?.id,
+      workoutProgramTitle:
+          assignedProgram?.title ?? client.assignedWorkoutProgramTitle,
+      workoutExercises: client.assignedExercises
+          .map((exercise) => exercise.copyWith(completedSets: 0))
+          .toList(),
+      date: now,
+      startTime:
+          '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+      durationMinutes: assignedProgram?.durationMinutes ?? 60,
+      status: SessionStatus.pending,
+    );
+
+    HapticFeedback.mediumImpact();
+    setState(() => _isStartingWorkout = true);
+    try {
+      await widget.state.addSession(session);
+      if (!mounted) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => LiveWorkoutScreen(
+            session: session,
+            client: client,
+            state: widget.state,
+            deleteIfAbandoned: true,
+          ),
+        ),
+      );
+    } catch (error, stack) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(FirebaseErrorMapper.map(error, stackTrace: stack))),
+      );
+    } finally {
+      if (mounted) setState(() => _isStartingWorkout = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final currentClient = widget.state.clients
+            .where((item) => item.id == widget.client.id)
+            .firstOrNull ??
+        widget.client;
 
     return Scaffold(
       appBar: AppBar(
@@ -245,11 +353,14 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
 
                     // Primary Action: Start Session with Client
                     ApplePillButton(
-                      label: 'Start Live Workout Session',
+                      label: _isStartingWorkout
+                          ? 'Preparing Session…'
+                          : 'Start Live Workout Session',
                       icon: const Icon(Icons.play_arrow, size: 18.0),
                       width: double.infinity,
                       variant: AppleButtonVariant.primary,
-                      onPressed: _startWorkoutWithClient,
+                      onPressed:
+                          _isStartingWorkout ? null : _startWorkoutWithClient,
                     ),
                   ],
                 ),
@@ -274,9 +385,32 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
           if (_activeTab == 'Workout')
             SliverToBoxAdapter(
               child: InsetGroupedList(
+                headerText: 'WORKOUT PROGRAM',
+                children: [
+                  ListTile(
+                    title: Text(widget.state.templates
+                            .where((item) => item.id == _assignedProgramId)
+                            .firstOrNull
+                            ?.title ??
+                        currentClient.assignedWorkoutProgramTitle ??
+                        'No program assigned'),
+                    subtitle:
+                        const Text('Programs can be reused across clients.'),
+                    trailing: TextButton(
+                      onPressed: _chooseWorkoutProgram,
+                      child: Text(
+                          _assignedProgramId == null ? 'Assign' : 'Change'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (_activeTab == 'Workout')
+            SliverToBoxAdapter(
+              child: InsetGroupedList(
                 headerText:
-                    'Assigned Exercises (${widget.client.assignedExercises.length})',
-                children: widget.client.assignedExercises.map((e) {
+                    'Assigned Exercises (${currentClient.assignedExercises.length})',
+                children: currentClient.assignedExercises.map((e) {
                   return Padding(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 16.0, vertical: 12.0),

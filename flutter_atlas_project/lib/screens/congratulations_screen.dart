@@ -118,8 +118,17 @@ class CongratulationsScreen extends StatelessWidget {
                           width: double.infinity,
                           height: 50.0,
                           onPressed: () {
-                            final nextClient = state.clients.firstWhere(
-                                (c) => c.id == nextSession.clientId);
+                            final nextClient = state.clients
+                                .where((c) => c.id == nextSession.clientId)
+                                .firstOrNull;
+                            if (nextClient == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('The next client is no longer available.'),
+                                ),
+                              );
+                              return;
+                            }
                             Navigator.of(context).pushReplacement(
                               MaterialPageRoute(
                                 builder: (_) => LiveWorkoutScreen(

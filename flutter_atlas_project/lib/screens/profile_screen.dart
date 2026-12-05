@@ -1,14 +1,15 @@
-import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
 import '../models/atlas_models.dart';
 import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/coach_avatar_image.dart';
 import '../widgets/inset_grouped_list.dart';
+import '../utils/validators.dart';
+import '../utils/firebase_error_mapper.dart';
 import 'change_password_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -75,7 +76,10 @@ class ProfileScreen extends StatelessWidget {
     final nameController = TextEditingController(text: state.coachName);
     final specialtyController =
         TextEditingController(text: state.coachSpecialty);
+    final phoneController = TextEditingController(text: state.activeCoach.phone);
+    final formKey = GlobalKey<FormState>();
     String? currentAvatar = state.coachAvatarUrl;
+    String? currentPhotoBase64 = state.activeCoach.photoBase64;
 
     showModalBottomSheet(
       context: context,
@@ -96,7 +100,10 @@ class ProfileScreen extends StatelessWidget {
                 top: 16.0,
                 bottom: bottomInset + 24.0,
               ),
-              child: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -135,31 +142,23 @@ class ProfileScreen extends StatelessWidget {
                         ),
                         TextButton(
                           onPressed: () async {
-                            if (nameController.text.trim().isEmpty) return;
+                            if (formKey.currentState?.validate() != true) return;
                             HapticFeedback.lightImpact();
                             try {
                               await state.updateCoachProfile(
                                 name: nameController.text.trim(),
                                 specialty: specialtyController.text.trim(),
+                                phone: phoneController.text.trim(),
                                 avatarUrl: currentAvatar,
+                                photoBase64: currentPhotoBase64,
                               );
-                            } on StateError catch (error) {
+                            } catch (error, stack) {
                               if (!context.mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text(
-                                    'Could not save your profile: $error',
-                                  ),
-                                ),
-                              );
-                              return;
-                            } on Exception catch (error) {
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Could not save your profile: $error',
-                                  ),
+                                  content: Text(FirebaseErrorMapper.map(
+                                      error,
+                                      stackTrace: stack)),
                                 ),
                               );
                               return;
@@ -203,11 +202,14 @@ class ProfileScreen extends StatelessWidget {
                                 ),
                                 clipBehavior: Clip.antiAlias,
                                 child: coachAvatarImageProvider(
-                                            currentAvatar) !=
+                                            currentAvatar,
+                                            photoBase64: currentPhotoBase64) !=
                                         null
                                     ? Image(
                                         image: coachAvatarImageProvider(
-                                            currentAvatar)!,
+                                            currentAvatar,
+                                            photoBase64:
+                                                currentPhotoBase64)!,
                                         fit: BoxFit.cover,
                                         errorBuilder: (_, __, ___) => Center(
                                           child: Text(
@@ -250,41 +252,29 @@ class ProfileScreen extends StatelessWidget {
                                   try {
                                     final photo = await ImagePicker().pickImage(
                                       source: ImageSource.gallery,
-                                      imageQuality: 85,
+                                      imageQuality: 70,
+                                      maxWidth: 300,
+                                      maxHeight: 300,
                                     );
                                     if (!context.mounted || photo == null) {
                                       return;
                                     }
-                                    final documentsDirectory =
-                                        await getApplicationDocumentsDirectory();
-                                    final photoDirectory = Directory(
-                                      '${documentsDirectory.path}${Platform.pathSeparator}profile_photos',
-                                    );
-                                    await photoDirectory.create(
-                                      recursive: true,
-                                    );
-                                    final extension = photo.name.contains('.')
-                                        ? photo.name.substring(
-                                            photo.name.lastIndexOf('.'),
-                                          )
-                                        : '.jpg';
-                                    final savedPhoto =
-                                        await File(photo.path).copy(
-                                      '${photoDirectory.path}${Platform.pathSeparator}coach_${state.currentCoachId}$extension',
-                                    );
+                                    final bytes = await photo.readAsBytes();
                                     if (!context.mounted) return;
-                                    setSheetState(() {
-                                      currentAvatar = savedPhoto.path;
-                                    });
-                                  } on FileSystemException catch (error) {
-                                    if (!context.mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Could not save selected photo: ${error.message}',
+                                    if (bytes.length > 70 * 1024) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Photo is too large. Choose a smaller image.',
+                                          ),
                                         ),
-                                      ),
-                                    );
+                                      );
+                                      return;
+                                    }
+                                    setSheetState(() {
+                                      currentAvatar = null;
+                                      currentPhotoBase64 = base64Encode(bytes);
+                                    });
                                   } on PlatformException catch (error) {
                                     if (!context.mounted) return;
                                     ScaffoldMessenger.of(context).showSnackBar(
@@ -292,6 +282,16 @@ class ProfileScreen extends StatelessWidget {
                                         content: Text(
                                           'Could not select photo: ${error.message ?? error.code}',
                                         ),
+                                      ),
+                                    );
+                                  } catch (error, stack) {
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(FirebaseErrorMapper.map(
+                                          error,
+                                          stackTrace: stack,
+                                        )),
                                       ),
                                     );
                                   }
@@ -306,6 +306,7 @@ class ProfileScreen extends StatelessWidget {
                                   onPressed: () {
                                     setSheetState(() {
                                       currentAvatar = null;
+                                      currentPhotoBase64 = null;
                                     });
                                   },
                                   icon: const Icon(Icons.delete_outline,
@@ -339,8 +340,10 @@ class ProfileScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12.0),
                       ),
                       padding: const EdgeInsets.symmetric(horizontal: 14.0),
-                      child: TextField(
+                      child: TextFormField(
                         controller: nameController,
+                        validator: AtlasValidators.fullName,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
                         style: TextStyle(
                             color: isDark ? Colors.white : Colors.black,
                             fontSize: 15.0),
@@ -349,6 +352,41 @@ class ProfileScreen extends StatelessWidget {
                           border: InputBorder.none,
                         ),
                         onChanged: (_) => setSheetState(() {}),
+                      ),
+                    ),
+                    const SizedBox(height: 16.0),
+
+                    Text(
+                      'PHONE NUMBER',
+                      style: AppTypography.caption.copyWith(
+                        color: isDark
+                            ? AppColors.darkSecondaryText
+                            : AppColors.lightSecondaryText,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                    const SizedBox(height: 6.0),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF2C2C2E)
+                            : const Color(0xFFF2F2F7),
+                        borderRadius: BorderRadius.circular(12.0),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 14.0),
+                      child: TextFormField(
+                        controller: phoneController,
+                        keyboardType: TextInputType.phone,
+                        inputFormatters: AtlasValidators.phoneInputFormatters,
+                        validator: AtlasValidators.phone,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        style: TextStyle(
+                            color: isDark ? Colors.white : Colors.black,
+                            fontSize: 15.0),
+                        decoration: const InputDecoration(
+                          hintText: '11-digit phone number',
+                          border: InputBorder.none,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 16.0),
@@ -397,29 +435,22 @@ class ProfileScreen extends StatelessWidget {
                         elevation: 0,
                       ),
                       onPressed: () async {
-                        if (nameController.text.trim().isEmpty) return;
+                        if (formKey.currentState?.validate() != true) return;
                         HapticFeedback.lightImpact();
                         try {
                           await state.updateCoachProfile(
                             name: nameController.text.trim(),
                             specialty: specialtyController.text.trim(),
+                            phone: phoneController.text.trim(),
                             avatarUrl: currentAvatar,
+                            photoBase64: currentPhotoBase64,
                           );
-                        } on StateError catch (error) {
+                        } catch (error, stack) {
                           if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content:
-                                  Text('Could not save your profile: $error'),
-                            ),
-                          );
-                          return;
-                        } on Exception catch (error) {
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content:
-                                  Text('Could not save your profile: $error'),
+                              content: Text(FirebaseErrorMapper.map(error,
+                                  stackTrace: stack)),
                             ),
                           );
                           return;
@@ -432,6 +463,7 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
               ),
             );
           },
@@ -519,11 +551,13 @@ class ProfileScreen extends StatelessWidget {
                                   ),
                                   clipBehavior: Clip.antiAlias,
                                   child: coachAvatarImageProvider(
-                                              state.coachAvatarUrl) !=
+                                              state.coachAvatarUrl,
+                                              photoBase64: state.activeCoach.photoBase64) !=
                                           null
                                       ? Image(
                                           image: coachAvatarImageProvider(
-                                              state.coachAvatarUrl)!,
+                                              state.coachAvatarUrl,
+                                              photoBase64: state.activeCoach.photoBase64)!,
                                           fit: BoxFit.cover,
                                           errorBuilder: (_, __, ___) => Center(
                                             child: Text(

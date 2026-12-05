@@ -22,6 +22,16 @@ class _ClientsScreenState extends State<ClientsScreen> {
   String _searchQuery = '';
 
   void _showAddClientSheet(BuildContext context) {
+    if (widget.state.currentRole != UserRole.admin) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Ask your gym administrator to create and assign this client.',
+          ),
+        ),
+      );
+      return;
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final nameController = TextEditingController();
     final ageController = TextEditingController(text: '28');
@@ -358,20 +368,21 @@ class _ClientsScreenState extends State<ClientsScreen> {
                         ),
                       ],
                     ),
-                    TextButton.icon(
-                      onPressed: () => _showAddClientSheet(context),
-                      icon: const Icon(Icons.person_add_outlined, size: 16.0),
-                      label: const Text('Add Client',
-                          style: TextStyle(fontWeight: FontWeight.w600)),
-                      style: TextButton.styleFrom(
-                        foregroundColor: isDark ? Colors.black : Colors.white,
-                        backgroundColor: isDark ? Colors.white : Colors.black,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20.0)),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14.0, vertical: 8.0),
+                    if (widget.state.currentRole == UserRole.admin)
+                      TextButton.icon(
+                        onPressed: () => _showAddClientSheet(context),
+                        icon: const Icon(Icons.person_add_outlined, size: 16.0),
+                        label: const Text('Add Client',
+                            style: TextStyle(fontWeight: FontWeight.w600)),
+                        style: TextButton.styleFrom(
+                          foregroundColor: isDark ? Colors.black : Colors.white,
+                          backgroundColor: isDark ? Colors.white : Colors.black,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20.0)),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14.0, vertical: 8.0),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),

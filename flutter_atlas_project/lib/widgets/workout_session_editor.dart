@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import '../models/atlas_models.dart';
 import '../theme/app_theme.dart';
 import 'apple_button.dart';
+import '../utils/firebase_error_mapper.dart';
 
 class WorkoutSessionEditor extends StatefulWidget {
   final WorkoutTemplate? initialTemplate;
+  final Future<void> Function(WorkoutTemplate template)? onSave;
 
-  const WorkoutSessionEditor({super.key, this.initialTemplate});
+  const WorkoutSessionEditor({super.key, this.initialTemplate, this.onSave});
 
   @override
   State<WorkoutSessionEditor> createState() => _WorkoutSessionEditorState();
@@ -23,6 +25,7 @@ class _WorkoutSessionEditorState extends State<WorkoutSessionEditor> {
   late WorkoutType _focus;
   late String _difficulty;
   late int _duration;
+  bool _isSaving = false;
 
   static const _difficulties = [
     'Beginner',
@@ -103,7 +106,8 @@ class _WorkoutSessionEditorState extends State<WorkoutSessionEditor> {
     });
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_isSaving) return;
     if (_titleController.text.trim().isEmpty || _exercises.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -140,18 +144,32 @@ class _WorkoutSessionEditorState extends State<WorkoutSessionEditor> {
         ),
       );
     }
-    final template = widget.initialTemplate;
-    Navigator.of(context).pop(
-      WorkoutTemplate(
-        id: template?.id ?? 'workout_${DateTime.now().microsecondsSinceEpoch}',
+    final initialTemplate = widget.initialTemplate;
+    final template = WorkoutTemplate(
+        id: initialTemplate?.id ?? 'workout_${DateTime.now().microsecondsSinceEpoch}',
         title: _titleController.text.trim(),
         description: _descriptionController.text.trim(),
         focus: _focus,
         durationMinutes: _duration,
         difficulty: _difficulty,
         exercises: exercises,
-      ),
-    );
+      );
+    if (widget.onSave == null) {
+      Navigator.of(context).pop(template);
+      return;
+    }
+    setState(() => _isSaving = true);
+    try {
+      await widget.onSave!(template);
+      if (!mounted) return;
+      Navigator.of(context).pop(template);
+    } catch (error, stack) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(FirebaseErrorMapper.map(error, stackTrace: stack))),
+      );
+    }
   }
 
   Widget _input(
@@ -356,9 +374,9 @@ class _WorkoutSessionEditorState extends State<WorkoutSessionEditor> {
             ),
             const SizedBox(height: 18),
             ApplePillButton(
-              label: 'Save Workout Session',
+              label: _isSaving ? 'Saving…' : 'Save Workout Session',
               width: double.infinity,
-              onPressed: _save,
+              onPressed: _isSaving ? null : _save,
             ),
             const SizedBox(height: 8),
           ],

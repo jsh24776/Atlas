@@ -32,6 +32,31 @@ class ClientsRepository {
         AtlasClientDocument.fromDoc,
       );
 
+  Future<String?> duplicateContact({
+    required String gymId,
+    required String email,
+    required String phone,
+    String? excludeClientId,
+  }) async {
+    final normalizedEmail = email.trim().toLowerCase();
+    final normalizedPhone = phone.trim();
+    final snapshot = await _clients.where('gymId', isEqualTo: gymId).get();
+    for (final document in snapshot.docs) {
+      if (document.id == excludeClientId) continue;
+      final existingEmail =
+          (document.data()['email'] as String? ?? '').trim().toLowerCase();
+      if (normalizedEmail.isNotEmpty && existingEmail == normalizedEmail) {
+        return 'email';
+      }
+      final existingPhone =
+          (document.data()['phone'] as String? ?? '').trim();
+      if (normalizedPhone.isNotEmpty && existingPhone == normalizedPhone) {
+        return 'phone';
+      }
+    }
+    return null;
+  }
+
   Future<String> create(AtlasClientDocument client, {String? id}) =>
       createMappedDocument(
         _clients,
