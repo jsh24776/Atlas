@@ -5,6 +5,7 @@ import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/inset_grouped_list.dart';
 import '../widgets/apple_segmented_control.dart';
+import '../utils/firebase_error_mapper.dart';
 
 class AdminFinanceScreen extends StatefulWidget {
   final AtlasState state;
@@ -17,6 +18,73 @@ class AdminFinanceScreen extends StatefulWidget {
 
 class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
   int _tabIndex = 0; // 0: Commissions, 1: Payments Ledger
+  bool _isApprovingAll = false;
+  final Set<String> _updatingCommissionIds = {};
+
+  Future<void> _approveAllPendingCommissions() async {
+    if (_isApprovingAll) return;
+    final pendingCount = widget.state.commissions
+        .where((commission) => commission.status == CommissionStatus.pending)
+        .length;
+    if (pendingCount == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('There are no pending commissions.')),
+      );
+      return;
+    }
+
+    setState(() => _isApprovingAll = true);
+    try {
+      await widget.state.approveAllPendingCommissions();
+    } catch (error, stack) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(FirebaseErrorMapper.map(error, stackTrace: stack)),
+        ),
+      );
+      return;
+    } finally {
+      if (mounted) setState(() => _isApprovingAll = false);
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Approved $pendingCount pending commissions.')),
+    );
+  }
+
+  Future<void> _updateCommissionStatus(
+    CommissionRecord commission,
+    CommissionStatus status,
+  ) async {
+    if (!_updatingCommissionIds.add(commission.id)) return;
+    HapticFeedback.selectionClick();
+    setState(() {});
+    try {
+      await widget.state.updateCommissionStatus(commission.id, status);
+    } catch (error, stack) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(FirebaseErrorMapper.map(error, stackTrace: stack)),
+        ),
+      );
+      return;
+    } finally {
+      _updatingCommissionIds.remove(commission.id);
+      if (mounted) setState(() {});
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          status == CommissionStatus.approved
+              ? 'Commission approved.'
+              : 'Commission marked as paid.',
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -121,16 +189,12 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                 ),
                 if (widget.state.pendingCommissions > 0)
                   GestureDetector(
-                    onTap: () {
-                      HapticFeedback.mediumImpact();
-                      widget.state.approveAllPendingCommissions();
-                      setState(() {});
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                            content:
-                                Text('All pending coach payouts approved')),
-                      );
-                    },
+                    onTap: _isApprovingAll
+                        ? null
+                        : () async {
+                            HapticFeedback.mediumImpact();
+                            await _approveAllPendingCommissions();
+                          },
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 4),
@@ -139,7 +203,7 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        'Approve All',
+                        _isApprovingAll ? 'Approving…' : 'Approve All',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
@@ -251,12 +315,13 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                               children: [
                                 if (isPending)
                                   OutlinedButton(
-                                    onPressed: () {
-                                      HapticFeedback.selectionClick();
-                                      widget.state.updateCommissionStatus(
-                                          comm.id, CommissionStatus.approved);
-                                      setState(() {});
-                                    },
+                                    onPressed:
+                                        _updatingCommissionIds.contains(comm.id)
+                                            ? null
+                                            : () => _updateCommissionStatus(
+                                                  comm,
+                                                  CommissionStatus.approved,
+                                                ),
                                     style: OutlinedButton.styleFrom(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 10, vertical: 4),
@@ -264,19 +329,24 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                                       tapTargetSize:
                                           MaterialTapTargetSize.shrinkWrap,
                                     ),
-                                    child: const Text('Approve',
-                                        style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700)),
+                                    child: Text(
+                                      _updatingCommissionIds.contains(comm.id)
+                                          ? 'Saving…'
+                                          : 'Approve',
+                                      style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700),
+                                    ),
                                   ),
                                 if (isApproved)
                                   ElevatedButton(
-                                    onPressed: () {
-                                      HapticFeedback.selectionClick();
-                                      widget.state.updateCommissionStatus(
-                                          comm.id, CommissionStatus.paid);
-                                      setState(() {});
-                                    },
+                                    onPressed:
+                                        _updatingCommissionIds.contains(comm.id)
+                                            ? null
+                                            : () => _updateCommissionStatus(
+                                                  comm,
+                                                  CommissionStatus.paid,
+                                                ),
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor:
                                           isDark ? Colors.white : Colors.black,
@@ -288,10 +358,14 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                                       tapTargetSize:
                                           MaterialTapTargetSize.shrinkWrap,
                                     ),
-                                    child: const Text('Mark Paid',
-                                        style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w800)),
+                                    child: Text(
+                                      _updatingCommissionIds.contains(comm.id)
+                                          ? 'Saving…'
+                                          : 'Mark Paid',
+                                      style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800),
+                                    ),
                                   ),
                                 if (isPaid)
                                   Text(
@@ -394,6 +468,19 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                           ),
                         ],
                       ),
+                      if (p.status == PaymentStatus.pending) ...[
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: _updatingCommissionIds.contains(p.id)
+                              ? null
+                              : () => _markPendingPaymentAsPaid(p),
+                          child: Text(
+                            _updatingCommissionIds.contains(p.id)
+                                ? 'Saving…'
+                                : 'Mark as paid',
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -403,6 +490,35 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _markPendingPaymentAsPaid(PaymentRecord payment) async {
+    if (!_updatingCommissionIds.add(payment.id)) return;
+    HapticFeedback.selectionClick();
+    setState(() {});
+    try {
+      final applied = await widget.state.markPaymentAsPaid(payment.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            applied
+                ? 'Invoice marked as paid; package sessions credited.'
+                : 'This invoice has already been paid.',
+          ),
+        ),
+      );
+    } catch (error, stack) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(FirebaseErrorMapper.map(error, stackTrace: stack)),
+        ),
+      );
+    } finally {
+      _updatingCommissionIds.remove(payment.id);
+      if (mounted) setState(() {});
+    }
   }
 
   Widget _buildBalanceColumn(

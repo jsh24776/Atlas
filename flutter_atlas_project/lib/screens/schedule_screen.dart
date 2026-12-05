@@ -6,6 +6,7 @@ import '../widgets/apple_button.dart';
 import '../widgets/apple_bottom_sheet.dart';
 import '../widgets/inset_grouped_list.dart';
 import 'live_workout_screen.dart';
+import 'session_cancel_confirmation.dart';
 import 'session_summary_screen.dart';
 import '../utils/firebase_error_mapper.dart';
 
@@ -335,9 +336,25 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                   .copyWith(fontSize: 16.0)),
                           subtitle: Text(
                               '${session.workoutProgramTitle ?? session.workoutType.name.toUpperCase()} · ${session.durationMinutes}m'),
-                          trailing: session.status == SessionStatus.cancelled
-                              ? const Text('Cancelled')
-                              : ApplePillButton(
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (session.status != SessionStatus.completed &&
+                                  session.status != SessionStatus.cancelled)
+                                IconButton(
+                                  tooltip: 'Cancel session',
+                                  icon: const Icon(Icons.event_busy_outlined),
+                                  onPressed: () =>
+                                      showSessionCancelConfirmation(
+                                    context,
+                                    widget.state,
+                                    session,
+                                  ),
+                                ),
+                              if (session.status == SessionStatus.cancelled)
+                                const Text('Cancelled')
+                              else
+                                ApplePillButton(
                                   label:
                                       session.status == SessionStatus.completed
                                           ? 'Summary'
@@ -380,6 +397,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                     );
                                   },
                                 ),
+                            ],
+                          ),
                         );
                       }).toList(),
               ),

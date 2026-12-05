@@ -17,12 +17,15 @@ class AdminPackagesScreen extends StatefulWidget {
 }
 
 class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
+  final Set<String> _togglingPackageIds = {};
+
   void _showAddPackageSheet() {
     HapticFeedback.mediumImpact();
     final titleCtrl = TextEditingController();
     final countCtrl = TextEditingController(text: '12');
     final priceCtrl = TextEditingController(text: '950');
     final descCtrl = TextEditingController();
+    var isSaving = false;
 
     showModalBottomSheet(
       context: context,
@@ -30,80 +33,123 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         final isDark = Theme.of(ctx).brightness == Brightness.dark;
-        return Container(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 16,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          decoration: BoxDecoration(
-            color: isDark ? AppTheme.darkCard : AppTheme.lightCard,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color:
-                          AppTheme.secondaryText(isDark).withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(2),
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) => Container(
+            padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 16,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+            ),
+            decoration: BoxDecoration(
+              color: isDark ? AppTheme.darkCard : AppTheme.lightCard,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppTheme.secondaryText(isDark)
+                            .withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'CREATE SESSION PACKAGE',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: isDark ? Colors.white : Colors.black,
+                  const SizedBox(height: 16),
+                  Text(
+                    'CREATE SESSION PACKAGE',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: isDark ? Colors.white : Colors.black,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                _buildField('Package Title', titleCtrl,
-                    Icons.inventory_2_outlined, isDark),
-                const SizedBox(height: 10),
-                _buildField('Total Sessions Count', countCtrl,
-                    Icons.format_list_numbered, isDark,
-                    isNum: true),
-                const SizedBox(height: 10),
-                _buildField('Total Package Price (₱)', priceCtrl,
-                    Icons.payments_outlined, isDark,
-                    isNum: true),
-                const SizedBox(height: 10),
-                _buildField('Description / Target Goal', descCtrl,
-                    Icons.notes_outlined, isDark),
-                const SizedBox(height: 20),
-                AppleButton(
-                  label: 'Save Package Tier',
-                  isFullWidth: true,
-                  onPressed: () {
-                    if (titleCtrl.text.trim().isEmpty) return;
-                    final total = int.tryParse(countCtrl.text) ?? 10;
-                    final price = double.tryParse(priceCtrl.text) ?? 800.0;
-                    final newPkg = SessionPackage(
-                      id: 'pkg_${DateTime.now().millisecondsSinceEpoch}',
-                      title: titleCtrl.text.trim(),
-                      totalSessions: total,
-                      price: price,
-                      isActive: true,
-                      description: descCtrl.text.trim().isEmpty
-                          ? 'Standard coaching protocol with dedicated trainer.'
-                          : descCtrl.text.trim(),
-                    );
-                    widget.state.addPackage(newPkg);
-                    Navigator.pop(ctx);
-                    setState(() {});
-                  },
-                ),
-              ],
+                  const SizedBox(height: 16),
+                  _buildField('Package Title', titleCtrl,
+                      Icons.inventory_2_outlined, isDark),
+                  const SizedBox(height: 10),
+                  _buildField('Total Sessions Count', countCtrl,
+                      Icons.format_list_numbered, isDark,
+                      isNum: true),
+                  const SizedBox(height: 10),
+                  _buildField('Total Package Price (₱)', priceCtrl,
+                      Icons.payments_outlined, isDark,
+                      isNum: true),
+                  const SizedBox(height: 10),
+                  _buildField('Description / Target Goal', descCtrl,
+                      Icons.notes_outlined, isDark),
+                  const SizedBox(height: 20),
+                  AppleButton(
+                    label: isSaving ? 'Saving…' : 'Save Package Tier',
+                    isFullWidth: true,
+                    onPressed: isSaving
+                        ? null
+                        : () async {
+                            final title = titleCtrl.text.trim();
+                            final total = int.tryParse(countCtrl.text.trim());
+                            final price =
+                                double.tryParse(priceCtrl.text.trim());
+                            if (title.isEmpty ||
+                                total == null ||
+                                total <= 0 ||
+                                price == null ||
+                                !price.isFinite ||
+                                price <= 0) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Enter a package title, positive session count, and positive price.',
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+                            final newPkg = SessionPackage(
+                              id: 'pkg_${DateTime.now().millisecondsSinceEpoch}',
+                              title: title,
+                              totalSessions: total,
+                              price: price,
+                              isActive: true,
+                              description: descCtrl.text.trim().isEmpty
+                                  ? 'Standard coaching protocol with dedicated trainer.'
+                                  : descCtrl.text.trim(),
+                            );
+                            setSheetState(() => isSaving = true);
+                            try {
+                              await widget.state.addPackage(newPkg);
+                            } catch (error, stack) {
+                              if (!ctx.mounted) return;
+                              setSheetState(() => isSaving = false);
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(
+                                  content: Text(FirebaseErrorMapper.map(
+                                    error,
+                                    stackTrace: stack,
+                                  )),
+                                ),
+                              );
+                              return;
+                            }
+                            if (!ctx.mounted) return;
+                            Navigator.pop(ctx);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Package saved successfully.'),
+                                ),
+                              );
+                            }
+                          },
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -290,7 +336,8 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
                             if (client == null) {
                               ScaffoldMessenger.of(ctx).showSnackBar(
                                 const SnackBar(
-                                  content: Text('This client is no longer available.'),
+                                  content: Text(
+                                      'This client is no longer available.'),
                                 ),
                               );
                               return;
@@ -298,7 +345,8 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
                             setSheetState(() => isSaving = true);
                             try {
                               await widget.state.recordPayment(PaymentRecord(
-                                id: 'pay_${DateTime.now().millisecondsSinceEpoch}',
+                                id: widget.state
+                                    .newPaymentIdForClient(client.id),
                                 clientId: client.id,
                                 clientName: client.name,
                                 packageId: currentPackage.id,
@@ -322,7 +370,17 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
                             }
                             if (!ctx.mounted) return;
                             Navigator.pop(ctx);
-                            setState(() {});
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    pStatus == PaymentStatus.paid
+                                        ? 'Package sale recorded and sessions credited.'
+                                        : 'Pending invoice recorded; no sessions were credited.',
+                                  ),
+                                ),
+                              );
+                            }
                           },
                   ),
                 ],
@@ -471,15 +529,54 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
                                 fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
-                            Switch.adaptive(
-                              value: pkg.isActive,
-                              activeThumbColor:
-                                  isDark ? Colors.white : Colors.black,
-                              onChanged: (val) {
-                                widget.state.togglePackageActive(pkg.id);
-                                setState(() {});
-                              },
-                            ),
+                            if (_togglingPackageIds.contains(pkg.id))
+                              const SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            else
+                              Switch.adaptive(
+                                value: pkg.isActive,
+                                activeThumbColor:
+                                    isDark ? Colors.white : Colors.black,
+                                onChanged: (val) async {
+                                  setState(
+                                      () => _togglingPackageIds.add(pkg.id));
+                                  try {
+                                    await widget.state
+                                        .togglePackageActive(pkg.id);
+                                  } catch (error, stack) {
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(FirebaseErrorMapper.map(
+                                          error,
+                                          stackTrace: stack,
+                                        )),
+                                      ),
+                                    );
+                                    return;
+                                  } finally {
+                                    if (mounted) {
+                                      setState(() =>
+                                          _togglingPackageIds.remove(pkg.id));
+                                    }
+                                  }
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        val
+                                            ? 'Package activated.'
+                                            : 'Package deactivated.',
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
                           ],
                         ),
                       ],

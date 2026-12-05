@@ -437,6 +437,24 @@ class CoachingSession {
     this.sessionValue = 85.0,
   });
 
+  CoachingSession copyWith({double? sessionValue}) => CoachingSession(
+        id: id,
+        clientId: clientId,
+        clientName: clientName,
+        coachId: coachId,
+        workoutType: workoutType,
+        workoutProgramId: workoutProgramId,
+        workoutProgramTitle: workoutProgramTitle,
+        workoutExercises: workoutExercises,
+        date: date,
+        startTime: startTime,
+        durationMinutes: durationMinutes,
+        status: status,
+        location: location,
+        notes: notes,
+        sessionValue: sessionValue ?? this.sessionValue,
+      );
+
   Map<String, Object?> toJson() => {
         'id': id,
         'clientId': clientId,

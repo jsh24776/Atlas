@@ -12,7 +12,8 @@ class SubscriptionExpiredScreen extends StatelessWidget {
   final UserRole role;
   final VoidCallback onRenew;
   final VoidCallback onViewPaymentHistory;
-  final VoidCallback onLogout;
+  final Future<void> Function() onLogout;
+  final bool isLoggingOut;
 
   const SubscriptionExpiredScreen({
     super.key,
@@ -21,6 +22,7 @@ class SubscriptionExpiredScreen extends StatelessWidget {
     required this.onRenew,
     required this.onViewPaymentHistory,
     required this.onLogout,
+    this.isLoggingOut = false,
   });
 
   DateTime get _expirationDate => gym.subscriptionStartDate != null
@@ -123,9 +125,9 @@ class SubscriptionExpiredScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 TextButton.icon(
                   key: const Key('expired-sign-out'),
-                  onPressed: onLogout,
+                  onPressed: isLoggingOut ? null : () async => onLogout(),
                   icon: const Icon(Icons.logout_rounded),
-                  label: const Text('Sign Out'),
+                  label: Text(isLoggingOut ? 'Signing Out…' : 'Sign Out'),
                   style: TextButton.styleFrom(
                     foregroundColor: AppTheme.secondaryText(isDark),
                   ),

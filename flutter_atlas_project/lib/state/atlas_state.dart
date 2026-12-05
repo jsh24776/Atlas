@@ -6,7 +6,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import '../firebase_firestore.dart';
 import '../data/firestore_atlas_mappers.dart';
-import '../data/repositories/client_package_history_repository.dart';
 import '../data/repositories/client_progress_repository.dart';
 import '../data/repositories/clients_repository.dart';
 import '../data/repositories/commissions_repository.dart';
@@ -42,6 +41,45 @@ DateTime _addOneMonth(DateTime date) {
     date.millisecond,
     date.microsecond,
   );
+}
+
+bool _isValidCommissionRate(CommissionType type, double rate) =>
+    rate.isFinite &&
+    rate >= 0 &&
+    (type != CommissionType.percentage || rate <= 1);
+
+void _validateSessionPackage(SessionPackage package) {
+  if (package.title.trim().isEmpty ||
+      package.totalSessions <= 0 ||
+      !package.price.isFinite ||
+      package.price <= 0) {
+    throw ArgumentError(
+      'A package needs a title, a positive session count, and a positive finite price.',
+    );
+  }
+}
+
+Map<String, String> _paymentStatusesForClient(
+  Map<String, dynamic> clientData,
+) {
+  final rawStatuses = clientData['paymentStatuses'];
+  if (rawStatuses == null) return <String, String>{};
+  if (rawStatuses is! Map) {
+    throw StateError('The client payment guard is invalid.');
+  }
+  final statuses = <String, String>{};
+  for (final entry in rawStatuses.entries) {
+    if (entry.key is! String || entry.value is! String) {
+      throw StateError('The client payment guard is invalid.');
+    }
+    final status = entry.value as String;
+    if (status != PaymentStatus.pending.name &&
+        status != PaymentStatus.paid.name) {
+      throw StateError('The client payment guard is invalid.');
+    }
+    statuses[entry.key as String] = status;
+  }
+  return statuses;
 }
 
 GymRecord _applySuccessfulPayment(
@@ -93,8 +131,6 @@ class AtlasState extends ChangeNotifier {
         _commissionsRepository = CommissionsRepository(
             firestore: firestore ?? atlasFirestoreInstance()),
         _subscriptionPaymentsRepository = SubscriptionPaymentsRepository(
-            firestore: firestore ?? atlasFirestoreInstance()),
-        _packageHistoryRepository = ClientPackageHistoryRepository(
             firestore: firestore ?? atlasFirestoreInstance());
 
   final FirebaseAuth _auth;
@@ -109,7 +145,6 @@ class AtlasState extends ChangeNotifier {
   final PaymentsRepository _paymentsRepository;
   final CommissionsRepository _commissionsRepository;
   final SubscriptionPaymentsRepository _subscriptionPaymentsRepository;
-  final ClientPackageHistoryRepository _packageHistoryRepository;
   final List<StreamSubscription<dynamic>> _dataSubscriptions = [];
   final Map<String, StreamSubscription<List<ClientProgressDocument>>>
       _progressSubscriptions = {};
@@ -128,6 +163,7 @@ class AtlasState extends ChangeNotifier {
 
   // Authentication & Role
   bool isLoggedIn = false;
+  bool isLoggingOut = false;
   UserRole? currentRole;
   String currentCoachId = 'coach_alex';
   String? currentAccountId;
@@ -210,7 +246,7 @@ class AtlasState extends ChangeNotifier {
       if (profile == null ||
           !profile.isActive ||
           (profile.role != 'admin' && profile.role != 'coach')) {
-        unawaited(_logout());
+        unawaited(logout());
         return;
       }
       currentUserDocument = profile;
@@ -348,14 +384,14 @@ class AtlasState extends ChangeNotifier {
   }
 
   Future<void> _cancelDataSubscriptions() async {
-    for (final subscription in _dataSubscriptions) {
-      await subscription.cancel();
-    }
+    final cancellations = <Future<void>>[
+      for (final subscription in _dataSubscriptions) subscription.cancel(),
+      for (final subscription in _progressSubscriptions.values)
+        subscription.cancel(),
+    ];
     _dataSubscriptions.clear();
-    for (final subscription in _progressSubscriptions.values) {
-      await subscription.cancel();
-    }
     _progressSubscriptions.clear();
+    await Future.wait(cancellations);
   }
 
   void _clearGymData() {
@@ -369,7 +405,7 @@ class AtlasState extends ChangeNotifier {
     clients.clear();
     templates.clear();
     sessions.clear();
-    _scheduleDocuments.clear();
+    _scheduleDocuments = [];
   }
 
   SubscriptionStatus subscriptionStatusFor(
@@ -439,10 +475,12 @@ class AtlasState extends ChangeNotifier {
     }).toList();
     if (!changed) return;
     registeredGyms = updatedGyms;
-    for (final gym in updatedGyms) {
-      final wasExpired = gym.subscriptionStatus == SubscriptionStatus.expired;
-      if (wasExpired) {
-        await _gymsRepository.update(gymToDocument(gym));
+    if (currentRole == UserRole.admin) {
+      for (final gym in updatedGyms) {
+        final wasExpired = gym.subscriptionStatus == SubscriptionStatus.expired;
+        if (wasExpired) {
+          await _gymsRepository.update(gymToDocument(gym));
+        }
       }
     }
     notifyListeners();
@@ -851,21 +889,31 @@ class AtlasState extends ChangeNotifier {
     return true;
   }
 
-  void logout() => unawaited(_logout());
-
-  Future<void> _logout() async {
-    await _cancelDataSubscriptions();
+  Future<void> logout() async {
+    if (isLoggingOut) return;
+    isLoggingOut = true;
+    notifyListeners();
     try {
-      await _auth.signOut();
+      try {
+        await _cancelDataSubscriptions();
+      } finally {
+        try {
+          await _auth.signOut();
+        } finally {
+          if (_auth.currentUser == null) {
+            _clearGymData();
+            isLoggedIn = false;
+            currentRole = null;
+            currentGymId = null;
+            trialWelcomeGymId = null;
+            currentAccountId = null;
+            currentCoachId = '';
+            authSessionRevision++;
+          }
+        }
+      }
     } finally {
-      _clearGymData();
-      isLoggedIn = false;
-      currentRole = null;
-      currentGymId = null;
-      trialWelcomeGymId = null;
-      currentAccountId = null;
-      currentCoachId = '';
-      authSessionRevision++;
+      isLoggingOut = false;
       notifyListeners();
     }
   }
@@ -899,6 +947,15 @@ class AtlasState extends ChangeNotifier {
   }) async {
     final gymId = currentGymId;
     final normalizedEmail = coach.email.trim().toLowerCase();
+    if (!_isValidCommissionRate(coach.commissionType, coach.commissionRate)) {
+      throw ArgumentError.value(
+        coach.commissionRate,
+        'commissionRate',
+        coach.commissionType == CommissionType.percentage
+            ? 'Percentage commission must be between 0% and 100%.'
+            : 'Fixed commission must be a nonnegative finite amount.',
+      );
+    }
     if (!isLoggedIn ||
         currentRole != UserRole.admin ||
         gymId == null ||
@@ -1008,13 +1065,21 @@ class AtlasState extends ChangeNotifier {
     }
     final nameError = AtlasValidators.fullName(name);
     final phoneError = AtlasValidators.phone(phone);
-    if (nameError != null || phoneError != null || commissionRate < 0) {
-      throw ArgumentError(
-        nameError ?? phoneError ?? 'Enter a valid commission rate.',
-      );
+    if (nameError != null || phoneError != null) {
+      throw ArgumentError(nameError ?? phoneError!);
     }
     final index = coaches.indexWhere((item) => item.id == coachId);
     if (index < 0) throw StateError('The coach profile could not be found.');
+    final commissionType = coaches[index].commissionType;
+    if (!_isValidCommissionRate(commissionType, commissionRate)) {
+      throw ArgumentError.value(
+        commissionRate,
+        'commissionRate',
+        commissionType == CommissionType.percentage
+            ? 'Percentage commission must be between 0% and 100%.'
+            : 'Fixed commission must be a nonnegative finite amount.',
+      );
+    }
     final profile = await _usersRepository.get(coachId);
     if (profile == null ||
         profile.gymId != currentGymId ||
@@ -1193,6 +1258,7 @@ class AtlasState extends ChangeNotifier {
     if (gymId == null || currentRole != UserRole.admin) {
       throw StateError('Only a gym administrator can manage packages.');
     }
+    _validateSessionPackage(package);
     await _packagesRepository.create(packageToDocument(package, gymId));
   }
 
@@ -1201,34 +1267,77 @@ class AtlasState extends ChangeNotifier {
       throw StateError('Only a gym administrator can manage packages.');
     }
     final index = packages.indexWhere((p) => p.id == packageId);
-    if (index != -1) {
-      final current = packages[index];
-      await _packagesRepository.update(
-        packageToDocument(
-          SessionPackage(
-            id: current.id,
-            title: current.title,
-            totalSessions: current.totalSessions,
-            price: current.price,
-            description: current.description,
-            isActive: !current.isActive,
-          ),
-          currentGymId!,
-        ),
-      );
+    if (index == -1) {
+      throw StateError('The package could not be found.');
     }
+    final gymId = currentGymId;
+    if (gymId == null) {
+      throw StateError('The current gym could not be identified.');
+    }
+    final current = packages[index];
+    final updatedPackage = SessionPackage(
+      id: current.id,
+      title: current.title,
+      totalSessions: current.totalSessions,
+      price: current.price,
+      description: current.description,
+      isActive: !current.isActive,
+    );
+    await _packagesRepository.update(
+      packageToDocument(updatedPackage, gymId),
+    );
+    packages[index] = updatedPackage;
+    notifyListeners();
+  }
+
+  String newPaymentIdForClient(String clientId) {
+    if (clientId.isEmpty) {
+      throw ArgumentError.value(clientId, 'clientId', 'Client ID is required.');
+    }
+    return 'payment:${Uri.encodeComponent(clientId)}:'
+        '${_firestore.collection('payments').doc().id}';
   }
 
   Future<void> recordPayment(PaymentRecord payment) async {
     if (currentRole != UserRole.admin || currentGymId == null) {
       throw StateError('Only a gym administrator can record payments.');
     }
+    if (payment.id.trim().isEmpty ||
+        !payment.amount.isFinite ||
+        payment.amount <= 0) {
+      throw ArgumentError(
+        'A payment needs an ID and a positive finite amount.',
+      );
+    }
     final clientIndex = clients.indexWhere((c) => c.id == payment.clientId);
     if (clientIndex == -1) throw StateError('Choose a client in this gym.');
     final client = clients[clientIndex];
+    final paymentIdPrefix = 'payment:${Uri.encodeComponent(client.id)}:';
+    if (!payment.id.startsWith(paymentIdPrefix) ||
+        payment.id.length == paymentIdPrefix.length) {
+      throw ArgumentError.value(
+        payment.id,
+        'paymentId',
+        'Generate a unique payment ID for this client.',
+      );
+    }
+    if (payment.status != PaymentStatus.paid &&
+        payment.status != PaymentStatus.pending) {
+      throw ArgumentError.value(
+        payment.status,
+        'status',
+        'Payments must be paid or pending.',
+      );
+    }
     final package =
         packages.where((p) => p.id == payment.packageId).firstOrNull;
-    if (package == null) throw StateError('Choose an active package.');
+    if (package == null || !package.isActive) {
+      throw StateError('Choose an active package.');
+    }
+    _validateSessionPackage(package);
+    if ((payment.amount - package.price).abs() > 0.000001) {
+      throw ArgumentError('Payment amount must match the selected package.');
+    }
     final coach = coaches.where((c) => c.id == client.coachId).firstOrNull;
     final commissionAmount = coach == null
         ? 0.0
@@ -1241,44 +1350,227 @@ class AtlasState extends ChangeNotifier {
       coachId: client.coachId,
       commissionAmount: commissionAmount,
     );
-    final batch = _firestore.batch();
     final paymentRef = _firestore.collection('payments').doc(payment.id);
-    batch.set(paymentRef, paymentDocument.toMap());
-    if (payment.status == PaymentStatus.paid) {
-      final updatedClient = client.copyWith(
+    final clientRef = _firestore.collection('clients').doc(client.id);
+    final historyRef =
+        clientRef.collection('packageHistory').doc('payment_${payment.id}');
+    final gymId = currentGymId!;
+    final creditedCounts =
+        await _firestore.runTransaction<({int? total, int? remaining})>(
+      (transaction) async {
+        final clientSnapshot = await transaction.get(clientRef);
+        if (!clientSnapshot.exists) {
+          throw StateError('The client for this payment no longer exists.');
+        }
+        final clientData = clientSnapshot.data()!;
+        if (clientData['gymId'] != gymId) {
+          throw StateError('The client does not belong to this gym.');
+        }
+        if (clientData['status'] != 'active') {
+          throw StateError('Restore this client before selling a package.');
+        }
+        final paymentStatuses = _paymentStatusesForClient(clientData);
+        if (paymentStatuses.containsKey(payment.id)) {
+          throw StateError('This payment has already been recorded.');
+        }
+        paymentStatuses[payment.id] = payment.status.name;
+
+        if (payment.status == PaymentStatus.paid) {
+          final total = (clientData['sessionsTotal'] as num?)?.toInt() ?? 0;
+          final remaining =
+              (clientData['sessionsRemaining'] as num?)?.toInt() ?? 0;
+          transaction.update(clientRef, {
+            'packageId': package.id,
+            'sessionsTotal': total + package.totalSessions,
+            'sessionsRemaining': remaining + package.totalSessions,
+            'paymentStatus': PaymentStatus.paid.name,
+            'paymentStatuses': paymentStatuses,
+          });
+          final history = ClientPackageHistoryDocument(
+            id: historyRef.id,
+            gymId: gymId,
+            packageId: package.id,
+            startDate: payment.date,
+            endDate: payment.date.add(const Duration(days: 30)),
+            pricePaid: payment.amount,
+          );
+          transaction.set(historyRef, history.toMap());
+          transaction.set(paymentRef, paymentDocument.toMap());
+          return (
+            total: total + package.totalSessions,
+            remaining: remaining + package.totalSessions,
+          );
+        }
+
+        transaction.update(clientRef, {'paymentStatuses': paymentStatuses});
+        transaction.set(paymentRef, paymentDocument.toMap());
+        return (total: null, remaining: null);
+      },
+    );
+    if (creditedCounts.total != null && creditedCounts.remaining != null) {
+      clients[clientIndex] = client.copyWith(
         packageId: package.id,
-        totalSessionsPurchased:
-            client.totalSessionsPurchased + package.totalSessions,
-        remainingSessions: client.remainingSessions + package.totalSessions,
+        totalSessionsPurchased: creditedCounts.total,
+        remainingSessions: creditedCounts.remaining,
         paymentStatus: PaymentStatus.paid,
       );
-      final clientData = clientToDocument(updatedClient, currentGymId!).toMap()
-        ..remove('createdAt');
-      batch.update(_firestore.collection('clients').doc(client.id), clientData);
-      final history = ClientPackageHistoryDocument(
-        id: _firestore
-            .collection('clients')
-            .doc(client.id)
-            .collection('packageHistory')
-            .doc()
-            .id,
-        gymId: currentGymId!,
-        packageId: package.id,
-        startDate: payment.date,
-        endDate: payment.date.add(const Duration(days: 30)),
-        pricePaid: payment.amount,
-      );
-      clients[clientIndex] = updatedClient;
-      await batch.commit();
-      await _packageHistoryRepository.create(
-        client.id,
-        history,
-        id: history.id,
-      );
-    } else {
-      await batch.commit();
     }
     notifyListeners();
+  }
+
+  Future<bool> markPaymentAsPaid(String paymentId) async {
+    final gymId = currentGymId;
+    if (currentRole != UserRole.admin || gymId == null) {
+      throw StateError('Only a gym administrator can mark invoices as paid.');
+    }
+    final paymentIndex = payments.indexWhere((item) => item.id == paymentId);
+    if (paymentIndex < 0) throw StateError('The invoice could not be found.');
+    final payment = payments[paymentIndex];
+    final paymentRef = _firestore.collection('payments').doc(paymentId);
+    final clientRef = _firestore.collection('clients').doc(payment.clientId);
+    final now = DateTime.now();
+    final creditedCounts =
+        await _firestore.runTransaction<({int total, int remaining})?>(
+      (transaction) async {
+        final paymentSnapshot = await transaction.get(paymentRef);
+        if (!paymentSnapshot.exists) {
+          throw StateError('The invoice no longer exists.');
+        }
+        final paymentData = paymentSnapshot.data()!;
+        if (paymentData['gymId'] != gymId) {
+          throw StateError('The invoice does not belong to this gym.');
+        }
+        if (paymentData['status'] == PaymentStatus.paid.name) return null;
+        if (paymentData['status'] != PaymentStatus.pending.name) {
+          throw StateError('Only pending invoices can be marked as paid.');
+        }
+
+        final packageId = paymentData['packageId'] as String?;
+        if (packageId == null || packageId.isEmpty) {
+          throw StateError('This invoice has no linked package.');
+        }
+        final packageRef = _firestore.collection('packages').doc(packageId);
+        final clientSnapshot = await transaction.get(clientRef);
+        final packageSnapshot = await transaction.get(packageRef);
+        if (!clientSnapshot.exists) {
+          throw StateError('The client for this invoice no longer exists.');
+        }
+        if (!packageSnapshot.exists) {
+          throw StateError('The package for this invoice no longer exists.');
+        }
+        final clientData = clientSnapshot.data()!;
+        if (clientData['gymId'] != gymId) {
+          throw StateError('The client does not belong to this gym.');
+        }
+        if (paymentData['clientId'] != payment.clientId) {
+          throw StateError('The invoice is linked to a different client.');
+        }
+        if (clientData['status'] != 'active') {
+          throw StateError('Restore this client before applying the invoice.');
+        }
+        final paymentStatuses = _paymentStatusesForClient(clientData);
+        final appliedStatus = paymentStatuses[paymentId];
+        if (appliedStatus == PaymentStatus.paid.name) {
+          throw StateError(
+            'This invoice is already recorded as paid but is still pending. Refresh and retry.',
+          );
+        }
+        if (appliedStatus != null &&
+            appliedStatus != PaymentStatus.pending.name) {
+          throw StateError('The client payment guard is invalid.');
+        }
+        final coachId = clientData['assignedCoachId'] as String?;
+        if (coachId == null || coachId.isEmpty) {
+          throw StateError(
+              'Assign an active coach before applying the invoice.');
+        }
+        final coachRef = _firestore.collection('users').doc(coachId);
+        final coachSnapshot = await transaction.get(coachRef);
+        if (!coachSnapshot.exists ||
+            coachSnapshot.data()?['gymId'] != gymId ||
+            coachSnapshot.data()?['role'] != 'coach' ||
+            coachSnapshot.data()?['isActive'] != true) {
+          throw StateError(
+            'The assigned coach is archived or unavailable. Reassign an active coach before applying the invoice.',
+          );
+        }
+        final packageData = packageSnapshot.data()!;
+        if (packageData['gymId'] != gymId) {
+          throw StateError(
+              'The package for this invoice belongs to another gym.');
+        }
+        final sessionsIncluded =
+            (packageData['sessionsIncluded'] as num?)?.toInt() ?? 0;
+        if (sessionsIncluded <= 0) {
+          throw StateError('The linked package has no valid sessions.');
+        }
+        final paymentAmount = paymentData['amount'];
+        if (paymentAmount is! num ||
+            !paymentAmount.toDouble().isFinite ||
+            paymentAmount <= 0) {
+          throw StateError('The invoice has an invalid payment amount.');
+        }
+        final historyRef =
+            clientRef.collection('packageHistory').doc('payment_$paymentId');
+        final total = (clientData['sessionsTotal'] as num?)?.toInt() ?? 0;
+        final remaining =
+            (clientData['sessionsRemaining'] as num?)?.toInt() ?? 0;
+        final history = ClientPackageHistoryDocument(
+          id: historyRef.id,
+          gymId: gymId,
+          packageId: packageId,
+          startDate: now,
+          endDate: now.add(const Duration(days: 30)),
+          pricePaid: paymentAmount.toDouble(),
+        );
+        paymentStatuses[paymentId] = PaymentStatus.paid.name;
+        transaction.update(paymentRef, {
+          'status': PaymentStatus.paid.name,
+          'paidAt': Timestamp.fromDate(now),
+        });
+        transaction.update(clientRef, {
+          'packageId': packageId,
+          'sessionsTotal': total + sessionsIncluded,
+          'sessionsRemaining': remaining + sessionsIncluded,
+          'paymentStatus': PaymentStatus.paid.name,
+          'paymentStatuses': paymentStatuses,
+        });
+        transaction.set(historyRef, history.toMap());
+        return (
+          total: total + sessionsIncluded,
+          remaining: remaining + sessionsIncluded,
+        );
+      },
+    );
+    if (creditedCounts == null) {
+      payment.status = PaymentStatus.paid;
+      notifyListeners();
+      return false;
+    }
+
+    payments[paymentIndex] = PaymentRecord(
+      id: payment.id,
+      clientId: payment.clientId,
+      clientName: payment.clientName,
+      packageId: payment.packageId,
+      packageTitle: payment.packageTitle,
+      amount: payment.amount,
+      status: PaymentStatus.paid,
+      date: now,
+      paymentMethod: payment.paymentMethod,
+    );
+    final clientIndex =
+        clients.indexWhere((item) => item.id == payment.clientId);
+    if (clientIndex >= 0) {
+      clients[clientIndex] = clients[clientIndex].copyWith(
+        packageId: payment.packageId,
+        totalSessionsPurchased: creditedCounts.total,
+        remainingSessions: creditedCounts.remaining,
+        paymentStatus: PaymentStatus.paid,
+      );
+    }
+    notifyListeners();
+    return true;
   }
 
   // --- Coach Session Completion with Session Deduction & Commission Generation ---
@@ -1356,31 +1648,90 @@ class AtlasState extends ChangeNotifier {
     String commissionId,
     CommissionStatus status,
   ) async {
-    if (currentRole != UserRole.admin) {
+    final gymId = currentGymId;
+    if (currentRole != UserRole.admin || gymId == null) {
       throw StateError('Only an administrator can approve commission payouts.');
     }
     final index = commissions.indexWhere((c) => c.id == commissionId);
-    if (index != -1) {
-      final commission = commissions[index];
-      commission.status = status;
-      if (status == CommissionStatus.paid) commission.paidAt = DateTime.now();
-      await _commissionsRepository.update(
-        commissionToDocument(commission, gymId: currentGymId!),
-      );
+    if (index == -1) {
+      throw StateError('The commission record could not be found.');
     }
+    final commission = commissions[index];
+    if ((status != CommissionStatus.approved &&
+            status != CommissionStatus.paid) ||
+        (status == CommissionStatus.approved &&
+            commission.status != CommissionStatus.pending) ||
+        (status == CommissionStatus.paid &&
+            commission.status != CommissionStatus.approved)) {
+      throw StateError('The commission status has changed. Refresh and retry.');
+    }
+    final paidAt =
+        status == CommissionStatus.paid ? DateTime.now() : commission.paidAt;
+    await _commissionsRepository.update(
+      commissionToDocument(
+        CommissionRecord(
+          id: commission.id,
+          coachId: commission.coachId,
+          coachName: commission.coachName,
+          sessionId: commission.sessionId,
+          clientName: commission.clientName,
+          sessionRevenue: commission.sessionRevenue,
+          commissionAmount: commission.commissionAmount,
+          status: status,
+          createdAt: commission.createdAt,
+          paidAt: paidAt,
+        ),
+        gymId: gymId,
+      ),
+    );
+    commission
+      ..status = status
+      ..paidAt = paidAt;
+    notifyListeners();
   }
 
   Future<void> approveAllPendingCommissions() async {
-    if (currentRole != UserRole.admin) {
+    final gymId = currentGymId;
+    if (currentRole != UserRole.admin || gymId == null) {
       throw StateError('Only an administrator can approve commissions.');
     }
     final pending = commissions
         .where((commission) => commission.status == CommissionStatus.pending)
         .toList();
+    var approvedCount = 0;
+    final failures = <String>[];
     for (final commission in pending) {
-      commission.status = CommissionStatus.approved;
-      await _commissionsRepository.update(
-        commissionToDocument(commission, gymId: currentGymId!),
+      try {
+        await _commissionsRepository.update(
+          commissionToDocument(
+            CommissionRecord(
+              id: commission.id,
+              coachId: commission.coachId,
+              coachName: commission.coachName,
+              sessionId: commission.sessionId,
+              clientName: commission.clientName,
+              sessionRevenue: commission.sessionRevenue,
+              commissionAmount: commission.commissionAmount,
+              status: CommissionStatus.approved,
+              createdAt: commission.createdAt,
+              paidAt: commission.paidAt,
+            ),
+            gymId: gymId,
+          ),
+        );
+        commission.status = CommissionStatus.approved;
+        approvedCount++;
+      } catch (error, stack) {
+        failures.add(
+          '${commission.coachName}: ${FirebaseErrorMapper.map(error, stackTrace: stack)}',
+        );
+      }
+    }
+    if (approvedCount > 0) notifyListeners();
+    if (failures.isNotEmpty) {
+      throw AtlasAppException(
+        'Approved $approvedCount of ${pending.length} pending commissions. '
+        'Failed: ${failures.join('; ')}',
       );
     }
   }
@@ -1395,6 +1746,32 @@ class AtlasState extends ChangeNotifier {
         sessionToDocument(sessions[index], currentGymId!),
       );
     }
+  }
+
+  Future<void> cancelSession(String sessionId) async {
+    if (currentRole != UserRole.admin && currentRole != UserRole.coach) {
+      throw StateError('Sign in before cancelling a session.');
+    }
+    final session = sessions.where((item) => item.id == sessionId).firstOrNull;
+    if (session == null) {
+      throw StateError('The session could not be found.');
+    }
+    if (session.status == SessionStatus.completed) {
+      throw StateError('A completed session cannot be cancelled.');
+    }
+    if (session.status == SessionStatus.cancelled) {
+      throw StateError('This session is already cancelled.');
+    }
+    if (currentRole == UserRole.coach && session.coachId != currentCoachId) {
+      throw StateError('You can only cancel your own sessions.');
+    }
+    final gymId = currentGymId;
+    if (gymId == null) {
+      throw StateError('The current gym could not be identified.');
+    }
+    await _schedulesRepository.cancel(sessionId);
+    session.status = SessionStatus.cancelled;
+    notifyListeners();
   }
 
   Future<void> restoreSessionToScheduled(String sessionId) async {
@@ -1422,6 +1799,10 @@ class AtlasState extends ChangeNotifier {
         (currentRole != UserRole.admin && currentRole != UserRole.coach)) {
       throw StateError('Sign in before scheduling a workout.');
     }
+    final gymId = currentGymId;
+    if (gymId == null) {
+      throw StateError('The current gym could not be identified.');
+    }
     final client = clients.cast<Client?>().firstWhere(
           (item) => item?.id == session.clientId,
           orElse: () => null,
@@ -1436,6 +1817,15 @@ class AtlasState extends ChangeNotifier {
         'Choose an active client assigned to this coach.',
       );
     }
+    final package =
+        packages.where((item) => item.id == client.packageId).firstOrNull;
+    final sessionValue = package != null &&
+            package.totalSessions > 0 &&
+            package.price.isFinite &&
+            package.price > 0
+        ? package.pricePerSession
+        : 85.0;
+    final scheduledSession = session.copyWith(sessionValue: sessionValue);
     final hasSavedProgram = session.workoutProgramId != null &&
         templates.any((template) => template.id == session.workoutProgramId);
     if ((session.workoutProgramId != null && !hasSavedProgram) ||
@@ -1446,10 +1836,10 @@ class AtlasState extends ChangeNotifier {
         'Choose a saved workout or include exercises for this session.',
       );
     }
-    final document = sessionToDocument(session, currentGymId!);
+    final document = sessionToDocument(scheduledSession, gymId);
     await _schedulesRepository.create(document, id: document.id);
     if (!sessions.any((item) => item.id == session.id)) {
-      sessions.add(session);
+      sessions.add(scheduledSession);
       notifyListeners();
     }
   }
@@ -1457,6 +1847,14 @@ class AtlasState extends ChangeNotifier {
   Future<void> addClient(Client client) async {
     if (!isLoggedIn || currentRole != UserRole.admin) {
       throw StateError('Only a signed-in administrator can add a client.');
+    }
+    if (client.paymentStatus != PaymentStatus.paid &&
+        client.paymentStatus != PaymentStatus.pending) {
+      throw ArgumentError.value(
+        client.paymentStatus,
+        'paymentStatus',
+        'Initial client payments must be paid or pending.',
+      );
     }
     if (clients.any((existing) => existing.id == client.id)) {
       throw ArgumentError.value(client.id, 'clientId', 'Client already exists');
@@ -1503,17 +1901,21 @@ class AtlasState extends ChangeNotifier {
     if (package == null || !package.isActive) {
       throw StateError('Choose an active package for this client.');
     }
+    _validateSessionPackage(package);
     final now = DateTime.now();
     final normalizedClient = client.copyWith(
       email: AtlasValidators.normalizeEmail(client.email),
+      packageId: package.id,
+      totalSessionsPurchased: client.paymentStatus == PaymentStatus.paid
+          ? package.totalSessions
+          : 0,
+      remainingSessions: client.paymentStatus == PaymentStatus.paid
+          ? package.totalSessions
+          : 0,
+      completedSessionsCount: 0,
     );
     final clientDocument = clientToDocument(normalizedClient, gymId);
-    final batch = _firestore.batch();
     final clientRef = _firestore.collection('clients').doc(client.id);
-    batch.set(clientRef, {
-      ...clientDocument.toMap(),
-      'createdAt': FieldValue.serverTimestamp(),
-    });
     final assignedCoach =
         coaches.where((item) => item.id == client.coachId).firstOrNull;
     final commissionAmount = assignedCoach == null
@@ -1522,7 +1924,7 @@ class AtlasState extends ChangeNotifier {
             ? package.price * assignedCoach.commissionRate
             : assignedCoach.commissionRate;
     final payment = PaymentRecord(
-      id: 'pay_${now.microsecondsSinceEpoch}',
+      id: newPaymentIdForClient(client.id),
       clientId: client.id,
       clientName: client.name.trim(),
       packageId: package.id,
@@ -1537,6 +1939,12 @@ class AtlasState extends ChangeNotifier {
       coachId: client.coachId,
       commissionAmount: commissionAmount,
     );
+    final batch = _firestore.batch();
+    batch.set(clientRef, {
+      ...clientDocument.toMap(),
+      'createdAt': FieldValue.serverTimestamp(),
+      'paymentStatuses': {payment.id: payment.status.name},
+    });
     batch.set(
       _firestore.collection('payments').doc(payment.id),
       paymentDocument.toMap(),

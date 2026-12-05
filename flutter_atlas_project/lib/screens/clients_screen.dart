@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/apple_bottom_sheet.dart';
 import '../widgets/apple_segmented_control.dart';
+import '../utils/firebase_error_mapper.dart';
 import 'client_detail_screen.dart';
 
 class ClientsScreen extends StatefulWidget {
@@ -299,11 +300,14 @@ class _ClientsScreenState extends State<ClientsScreen> {
 
                         try {
                           await widget.state.addClient(newClient);
-                        } on Exception catch (error) {
+                        } on Object catch (error, stack) {
                           if (!ctx.mounted) return;
                           ScaffoldMessenger.of(ctx).showSnackBar(
                             SnackBar(
-                                content: Text('Could not add client: $error')),
+                              content: Text(
+                                'Could not add client: ${FirebaseErrorMapper.map(error, stackTrace: stack)}',
+                              ),
+                            ),
                           );
                           return;
                         }

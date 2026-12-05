@@ -60,184 +60,210 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
               key: formKey,
               autovalidateMode: AutovalidateMode.onUserInteraction,
               child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppTheme.secondaryText(isDark)
-                            .withValues(alpha: 0.3),
-                        borderRadius: BorderRadius.circular(2),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppTheme.secondaryText(isDark)
+                              .withValues(alpha: 0.3),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'ADD COACH TO ROSTER',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? Colors.white : Colors.black,
+                    const SizedBox(height: 16),
+                    Text(
+                      'ADD COACH TO ROSTER',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: isDark ? Colors.white : Colors.black,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  _buildInput(
-                      context, 'Full Name', nameCtrl, Icons.person_outline),
-                  const SizedBox(height: 10),
-                  _buildInput(
-                    context, 'Email Address', emailCtrl, Icons.mail_outline,
-                    serverError: duplicateEmailError,
-                    onChanged: (_) => setSheetState(() => duplicateEmailError = null),
-                  ),
-                  const SizedBox(height: 10),
-                  AtlasPasswordField(
-                    controller: temporaryPasswordCtrl,
-                    labelText: 'Temporary Password (8+ characters)',
-                    prefixIcon: Icons.lock_outline,
-                    validator: AtlasValidators.password,
-                    filled: true,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Give this password to the coach. They must change it when they first sign in.',
-                    style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                          color: AppTheme.secondaryText(isDark),
+                    const SizedBox(height: 16),
+                    _buildInput(
+                        context, 'Full Name', nameCtrl, Icons.person_outline),
+                    const SizedBox(height: 10),
+                    _buildInput(
+                      context,
+                      'Email Address',
+                      emailCtrl,
+                      Icons.mail_outline,
+                      serverError: duplicateEmailError,
+                      onChanged: (_) =>
+                          setSheetState(() => duplicateEmailError = null),
+                    ),
+                    const SizedBox(height: 10),
+                    AtlasPasswordField(
+                      controller: temporaryPasswordCtrl,
+                      labelText: 'Temporary Password (8+ characters)',
+                      prefixIcon: Icons.lock_outline,
+                      validator: AtlasValidators.password,
+                      filled: true,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Give this password to the coach. They must change it when they first sign in.',
+                      style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                            color: AppTheme.secondaryText(isDark),
+                          ),
+                    ),
+                    const SizedBox(height: 10),
+                    _buildInput(context, 'Phone Number', phoneCtrl,
+                        Icons.phone_outlined),
+                    const SizedBox(height: 10),
+                    _buildInput(context, 'Specialty & Credentials',
+                        specialtyCtrl, Icons.fitness_center_outlined),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => setSheetState(
+                                () => commType = CommissionType.percentage),
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(
+                                color: commType == CommissionType.percentage
+                                    ? (isDark ? Colors.white : Colors.black)
+                                    : AppTheme.hairline(isDark),
+                                width: commType == CommissionType.percentage
+                                    ? 2
+                                    : 1,
+                              ),
+                            ),
+                            child: const Text('Percentage (%)'),
+                          ),
                         ),
-                  ),
-                  const SizedBox(height: 10),
-                  _buildInput(
-                      context, 'Phone Number', phoneCtrl, Icons.phone_outlined),
-                  const SizedBox(height: 10),
-                  _buildInput(context, 'Specialty & Credentials', specialtyCtrl,
-                      Icons.fitness_center_outlined),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => setSheetState(
-                              () => commType = CommissionType.percentage),
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(
-                              color: commType == CommissionType.percentage
-                                  ? (isDark ? Colors.white : Colors.black)
-                                  : AppTheme.hairline(isDark),
-                              width:
-                                  commType == CommissionType.percentage ? 2 : 1,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => setSheetState(() =>
+                                commType = CommissionType.fixedPerSession),
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(
+                                color:
+                                    commType == CommissionType.fixedPerSession
+                                        ? (isDark ? Colors.white : Colors.black)
+                                        : AppTheme.hairline(isDark),
+                                width:
+                                    commType == CommissionType.fixedPerSession
+                                        ? 2
+                                        : 1,
+                              ),
                             ),
+                            child: const Text('Fixed (₱/session)'),
                           ),
-                          child: const Text('Percentage (%)'),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => setSheetState(
-                              () => commType = CommissionType.fixedPerSession),
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(
-                              color: commType == CommissionType.fixedPerSession
-                                  ? (isDark ? Colors.white : Colors.black)
-                                  : AppTheme.hairline(isDark),
-                              width: commType == CommissionType.fixedPerSession
-                                  ? 2
-                                  : 1,
-                            ),
-                          ),
-                          child: const Text('Fixed (₱/session)'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  _buildInput(
-                    context,
-                    commType == CommissionType.percentage
-                        ? 'Rate (% e.g. 40)'
-                        : 'Rate (₱/session e.g. 500)',
-                    rateCtrl,
-                    Icons.payments_outlined,
-                  ),
-                  const SizedBox(height: 20),
-                  AppleButton(
-                    label: isSaving ? 'Creating…' : 'Confirm & Enlist Coach',
-                    isFullWidth: true,
-                    onPressed: isSaving ? null : () async {
-                      if (formKey.currentState?.validate() != true) return;
-                      final email = emailCtrl.text.trim();
-                      if (nameCtrl.text.trim().isEmpty ||
-                          !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                              .hasMatch(email) ||
-                          temporaryPasswordCtrl.text.trim().length < 8) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Enter a name, valid email, and temporary password with at least 8 characters.',
-                            ),
-                          ),
-                        );
-                        return;
-                      }
-                      final double val = double.tryParse(rateCtrl.text) ?? 40.0;
-                      final newCoach = Coach(
-                        id: 'coach_${DateTime.now().millisecondsSinceEpoch}',
-                        name: nameCtrl.text.trim(),
-                        email: email.toLowerCase(),
-                        phone: phoneCtrl.text.trim(),
-                        specialty: specialtyCtrl.text.trim().isEmpty
-                            ? 'Strength Coach'
-                            : specialtyCtrl.text.trim(),
-                        commissionType: commType,
-                        commissionRate: commType == CommissionType.percentage
-                            ? (val / 100.0)
-                            : val,
-                        joinedDate: DateTime.now(),
-                      );
-                      final bool added;
-                      setSheetState(() => isSaving = true);
-                      try {
-                        added = await widget.state.addCoach(
-                          newCoach,
-                          temporaryPassword: temporaryPasswordCtrl.text,
-                        );
-                      } on Object catch (error, stack) {
-                        if (!context.mounted) return;
-                        final message = FirebaseErrorMapper.map(
-                          error,
-                          stackTrace: stack,
-                        );
-                        setSheetState(() => isSaving = false);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Could not create coach: $message'),
-                          ),
-                        );
-                        return;
-                      }
-                      if (!context.mounted || !ctx.mounted) return;
-                      if (!added) {
-                        setSheetState(() => isSaving = false);
-                        setSheetState(() =>
-                            duplicateEmailError = 'This email is already taken');
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'This email is already taken',
-                            ),
-                          ),
-                        );
-                        return;
-                      }
-                      Navigator.pop(ctx);
-                    },
-                  ),
-                ],
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    _buildInput(
+                      context,
+                      commType == CommissionType.percentage
+                          ? 'Rate (% e.g. 40)'
+                          : 'Rate (₱/session e.g. 500)',
+                      rateCtrl,
+                      Icons.payments_outlined,
+                      validator: (value) {
+                        final rate = double.tryParse(value?.trim() ?? '');
+                        if (rate == null || !rate.isFinite || rate < 0) {
+                          return 'Enter a valid commission rate.';
+                        }
+                        if (commType == CommissionType.percentage &&
+                            rate > 100) {
+                          return 'Percentage must be between 0 and 100.';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 20),
+                    AppleButton(
+                      label: isSaving ? 'Creating…' : 'Confirm & Enlist Coach',
+                      isFullWidth: true,
+                      onPressed: isSaving
+                          ? null
+                          : () async {
+                              if (formKey.currentState?.validate() != true) {
+                                return;
+                              }
+                              final email = emailCtrl.text.trim();
+                              if (nameCtrl.text.trim().isEmpty ||
+                                  !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                      .hasMatch(email) ||
+                                  temporaryPasswordCtrl.text.trim().length <
+                                      8) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Enter a name, valid email, and temporary password with at least 8 characters.',
+                                    ),
+                                  ),
+                                );
+                                return;
+                              }
+                              final double val =
+                                  double.tryParse(rateCtrl.text) ?? 40.0;
+                              final newCoach = Coach(
+                                id: 'coach_${DateTime.now().millisecondsSinceEpoch}',
+                                name: nameCtrl.text.trim(),
+                                email: email.toLowerCase(),
+                                phone: phoneCtrl.text.trim(),
+                                specialty: specialtyCtrl.text.trim().isEmpty
+                                    ? 'Strength Coach'
+                                    : specialtyCtrl.text.trim(),
+                                commissionType: commType,
+                                commissionRate:
+                                    commType == CommissionType.percentage
+                                        ? (val / 100.0)
+                                        : val,
+                                joinedDate: DateTime.now(),
+                              );
+                              final bool added;
+                              setSheetState(() => isSaving = true);
+                              try {
+                                added = await widget.state.addCoach(
+                                  newCoach,
+                                  temporaryPassword: temporaryPasswordCtrl.text,
+                                );
+                              } on Object catch (error, stack) {
+                                if (!context.mounted) return;
+                                final message = FirebaseErrorMapper.map(
+                                  error,
+                                  stackTrace: stack,
+                                );
+                                setSheetState(() => isSaving = false);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                        'Could not create coach: $message'),
+                                  ),
+                                );
+                                return;
+                              }
+                              if (!context.mounted || !ctx.mounted) return;
+                              if (!added) {
+                                setSheetState(() => isSaving = false);
+                                setSheetState(() => duplicateEmailError =
+                                    'This email is already taken');
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'This email is already taken',
+                                    ),
+                                  ),
+                                );
+                                return;
+                              }
+                              Navigator.pop(ctx);
+                            },
+                    ),
+                  ],
+                ),
               ),
-            ),
             ),
           );
         },
@@ -247,14 +273,17 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
 
   static Widget _buildInput(BuildContext context, String label,
       TextEditingController ctrl, IconData icon,
-      {String? serverError, ValueChanged<String>? onChanged}) {
+      {String? serverError,
+      ValueChanged<String>? onChanged,
+      String? Function(String?)? validator}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final validator = switch (label) {
+    final defaultValidator = switch (label) {
       'Full Name' => AtlasValidators.fullName,
       'Email Address' => AtlasValidators.email,
       'Phone Number' => AtlasValidators.phone,
       _ => null,
     };
+    final fieldValidator = validator ?? defaultValidator;
     return TextFormField(
       controller: ctrl,
       keyboardType: label == 'Email Address'
@@ -264,10 +293,9 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
               : label.contains('Rate')
                   ? TextInputType.number
                   : null,
-      inputFormatters: label == 'Phone Number'
-          ? AtlasValidators.phoneInputFormatters
-          : null,
-      validator: validator,
+      inputFormatters:
+          label == 'Phone Number' ? AtlasValidators.phoneInputFormatters : null,
+      validator: fieldValidator,
       autovalidateMode: AutovalidateMode.onUserInteraction,
       onChanged: onChanged,
       style:
@@ -404,9 +432,9 @@ class _AdminCoachesScreenState extends State<AdminCoachesScreen> {
                               backgroundColor: isDark
                                   ? const Color(0xFF2C2C2E)
                                   : const Color(0xFFE5E5EA),
-                              backgroundImage:
-                                  coachAvatarImageProvider(coach.avatarUrl,
-                                      photoBase64: coach.photoBase64),
+                              backgroundImage: coachAvatarImageProvider(
+                                  coach.avatarUrl,
+                                  photoBase64: coach.photoBase64),
                               child: coach.avatarUrl == null &&
                                       coach.photoBase64 == null
                                   ? Text(coach.name.substring(0, 1),

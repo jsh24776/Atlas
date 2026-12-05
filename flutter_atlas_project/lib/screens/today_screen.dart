@@ -5,6 +5,7 @@ import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/inset_grouped_list.dart';
 import 'live_workout_screen.dart';
+import 'session_cancel_confirmation.dart';
 import 'session_summary_screen.dart';
 
 class TodayScreen extends StatefulWidget {
@@ -561,6 +562,16 @@ class _TodayScreenState extends State<TodayScreen> {
                             ],
                           ),
                         ),
+                        if (!isCompleted && !isCancelled)
+                          IconButton(
+                            tooltip: 'Cancel session',
+                            icon: const Icon(Icons.event_busy_outlined),
+                            onPressed: () => showSessionCancelConfirmation(
+                              context,
+                              widget.state,
+                              session,
+                            ),
+                          ),
                         if (!isRest && !isCancelled)
                           ApplePillButton(
                             label: isCompleted

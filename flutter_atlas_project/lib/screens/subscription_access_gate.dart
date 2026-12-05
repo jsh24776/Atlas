@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/atlas_models.dart';
 import '../models/gym_account.dart';
 import '../state/atlas_state.dart';
+import '../utils/firebase_error_mapper.dart';
 import 'admin_navigation_screen.dart';
 import 'admin_subscription_screen.dart';
 import 'main_navigation_screen.dart';
@@ -26,6 +27,19 @@ class SubscriptionAccessGate extends StatefulWidget {
 
 class _SubscriptionAccessGateState extends State<SubscriptionAccessGate> {
   bool _showBilling = false;
+
+  Future<void> _handleLogout() async {
+    try {
+      await widget.state.logout();
+    } catch (error, stack) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(FirebaseErrorMapper.map(error, stackTrace: stack)),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +96,8 @@ class _SubscriptionAccessGateState extends State<SubscriptionAccessGate> {
           role: widget.role,
           onRenew: () => setState(() => _showBilling = true),
           onViewPaymentHistory: () => setState(() => _showBilling = true),
-          onLogout: widget.state.logout,
+          isLoggingOut: widget.state.isLoggingOut,
+          onLogout: _handleLogout,
         );
       },
     );

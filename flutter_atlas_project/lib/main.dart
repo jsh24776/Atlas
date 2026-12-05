@@ -163,7 +163,7 @@ class _AtlasAppState extends State<AtlasApp> {
           key: ValueKey<String>(
             '${_state.authSessionRevision}|$_onboardingCompleted',
           ),
-          title: 'ATLAS Gym & Performance',
+          title: 'Atlas',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),

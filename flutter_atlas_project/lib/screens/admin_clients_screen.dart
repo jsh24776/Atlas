@@ -30,7 +30,9 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
   void _showClientError(Object error, {StackTrace? stackTrace}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(FirebaseErrorMapper.map(error, stackTrace: stackTrace))),
+      SnackBar(
+          content:
+              Text(FirebaseErrorMapper.map(error, stackTrace: stackTrace))),
     );
   }
 
@@ -73,133 +75,146 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                 key: formKey,
                 autovalidateMode: AutovalidateMode.onUserInteraction,
                 child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'EDIT CLIENT',
-                    style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                  ),
-                  const SizedBox(height: 16),
-                  _buildInput(
-                      'Full Name', nameCtrl, Icons.person_outline, isDark),
-                  const SizedBox(height: 10),
-                  _buildInput(
-                    'Age',
-                    ageCtrl,
-                    Icons.cake_outlined,
-                    isDark,
-                    keyboardType: TextInputType.number,
-                  ),
-                  const SizedBox(height: 10),
-                  _buildInput(
-                    'Weight (kg)',
-                    weightCtrl,
-                    Icons.monitor_weight_outlined,
-                    isDark,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'EDIT CLIENT',
+                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedLevel,
-                    decoration: InputDecoration(
-                      labelText: 'Training Level',
-                      filled: true,
-                      fillColor: isDark
-                          ? const Color(0xFF1C1C1E)
-                          : const Color(0xFFF2F2F7),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
+                    const SizedBox(height: 16),
+                    _buildInput(
+                        'Full Name', nameCtrl, Icons.person_outline, isDark),
+                    const SizedBox(height: 10),
+                    _buildInput(
+                      'Age',
+                      ageCtrl,
+                      Icons.cake_outlined,
+                      isDark,
+                      keyboardType: TextInputType.number,
+                    ),
+                    const SizedBox(height: 10),
+                    _buildInput(
+                      'Weight (kg)',
+                      weightCtrl,
+                      Icons.monitor_weight_outlined,
+                      isDark,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
                       ),
                     ),
-                    items: levels
-                        .map((level) => DropdownMenuItem(
-                              value: level,
-                              child: Text(level),
-                            ))
-                        .toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setSheetState(() => selectedLevel = value);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  _buildInput(
-                    'Email Address', emailCtrl, Icons.mail_outline, isDark,
-                    serverError: duplicateEmailError,
-                    onChanged: (_) => setSheetState(() => duplicateEmailError = null),
-                  ),
-                  const SizedBox(height: 10),
-                  _buildInput(
-                    'Phone Number', phoneCtrl, Icons.phone_outlined, isDark,
-                    serverError: duplicatePhoneError,
-                    onChanged: (_) => setSheetState(() => duplicatePhoneError = null),
-                  ),
-                  const SizedBox(height: 10),
-                  _buildInput(
-                      'Primary Goal', goalCtrl, Icons.flag_outlined, isDark),
-                  const SizedBox(height: 20),
-                  ApplePillButton(
-                    label: isSaving ? 'Saving…' : 'Save Client Details',
-                    width: double.infinity,
-                    onPressed: isSaving ? null : () async {
-                      if (formKey.currentState?.validate() != true) return;
-                      final age = int.tryParse(ageCtrl.text.trim());
-                      final weight = double.tryParse(weightCtrl.text.trim());
-                      if (nameCtrl.text.trim().isEmpty ||
-                          age == null ||
-                          age < 0 ||
-                          weight == null ||
-                          weight < 0) {
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Enter a name, valid age, and valid weight.',
-                            ),
-                          ),
-                        );
-                        return;
-                      }
-                      final updated = client.copyWith(
-                        name: nameCtrl.text.trim(),
-                        age: age,
-                        weightKg: weight,
-                        level: selectedLevel,
-                        email: emailCtrl.text.trim(),
-                        phone: phoneCtrl.text.trim(),
-                        goal: goalCtrl.text.trim(),
-                      );
-                      try {
-                        setSheetState(() => isSaving = true);
-                        await widget.state.updateClient(updated);
-                      } catch (error, stack) {
-                        if (!ctx.mounted) return;
-                        setSheetState(() => isSaving = false);
-                        if (error is AtlasAppException &&
-                            error.field == 'email') {
-                          setSheetState(() =>
-                              duplicateEmailError = error.message);
-                        } else if (error is AtlasAppException &&
-                            error.field == 'phone') {
-                          setSheetState(() =>
-                              duplicatePhoneError = error.message);
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedLevel,
+                      decoration: InputDecoration(
+                        labelText: 'Training Level',
+                        filled: true,
+                        fillColor: isDark
+                            ? const Color(0xFF1C1C1E)
+                            : const Color(0xFFF2F2F7),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                      items: levels
+                          .map((level) => DropdownMenuItem(
+                                value: level,
+                                child: Text(level),
+                              ))
+                          .toList(),
+                      onChanged: (value) {
+                        if (value != null) {
+                          setSheetState(() => selectedLevel = value);
                         }
-                        _showClientError(error, stackTrace: stack);
-                        return;
-                      }
-                      if (!ctx.mounted) return;
-                      Navigator.pop(ctx);
-                    },
-                  ),
-                ],
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    _buildInput(
+                      'Email Address',
+                      emailCtrl,
+                      Icons.mail_outline,
+                      isDark,
+                      serverError: duplicateEmailError,
+                      onChanged: (_) =>
+                          setSheetState(() => duplicateEmailError = null),
+                    ),
+                    const SizedBox(height: 10),
+                    _buildInput(
+                      'Phone Number',
+                      phoneCtrl,
+                      Icons.phone_outlined,
+                      isDark,
+                      serverError: duplicatePhoneError,
+                      onChanged: (_) =>
+                          setSheetState(() => duplicatePhoneError = null),
+                    ),
+                    const SizedBox(height: 10),
+                    _buildInput(
+                        'Primary Goal', goalCtrl, Icons.flag_outlined, isDark),
+                    const SizedBox(height: 20),
+                    ApplePillButton(
+                      label: isSaving ? 'Saving…' : 'Save Client Details',
+                      width: double.infinity,
+                      onPressed: isSaving
+                          ? null
+                          : () async {
+                              if (formKey.currentState?.validate() != true) {
+                                return;
+                              }
+                              final age = int.tryParse(ageCtrl.text.trim());
+                              final weight =
+                                  double.tryParse(weightCtrl.text.trim());
+                              if (nameCtrl.text.trim().isEmpty ||
+                                  age == null ||
+                                  age < 0 ||
+                                  weight == null ||
+                                  weight < 0) {
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Enter a name, valid age, and valid weight.',
+                                    ),
+                                  ),
+                                );
+                                return;
+                              }
+                              final updated = client.copyWith(
+                                name: nameCtrl.text.trim(),
+                                age: age,
+                                weightKg: weight,
+                                level: selectedLevel,
+                                email: emailCtrl.text.trim(),
+                                phone: phoneCtrl.text.trim(),
+                                goal: goalCtrl.text.trim(),
+                              );
+                              try {
+                                setSheetState(() => isSaving = true);
+                                await widget.state.updateClient(updated);
+                              } catch (error, stack) {
+                                if (!ctx.mounted) return;
+                                setSheetState(() => isSaving = false);
+                                if (error is AtlasAppException &&
+                                    error.field == 'email') {
+                                  setSheetState(() =>
+                                      duplicateEmailError = error.message);
+                                } else if (error is AtlasAppException &&
+                                    error.field == 'phone') {
+                                  setSheetState(() =>
+                                      duplicatePhoneError = error.message);
+                                }
+                                _showClientError(error, stackTrace: stack);
+                                return;
+                              }
+                              if (!ctx.mounted) return;
+                              Navigator.pop(ctx);
+                            },
+                    ),
+                  ],
+                ),
               ),
-            ),
             ),
           );
         },
@@ -428,6 +443,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
     String? duplicateEmailError;
     String? duplicatePhoneError;
     var isSaving = false;
+    var paymentStatus = PaymentStatus.paid;
     String selectedCoachId = activeCoaches.first.id;
     String selectedPackageId = activePackages.first.id;
 
@@ -455,195 +471,274 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                 key: formKey,
                 autovalidateMode: AutovalidateMode.onUserInteraction,
                 child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: (isDark
-                                ? AppColors.darkSecondaryText
-                                : AppColors.lightSecondaryText)
-                            .withValues(alpha: 0.3),
-                        borderRadius: BorderRadius.circular(2),
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: (isDark
+                                  ? AppColors.darkSecondaryText
+                                  : AppColors.lightSecondaryText)
+                              .withValues(alpha: 0.3),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'ONBOARD NEW CLIENT',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: isDark ? Colors.white : Colors.black,
+                    const SizedBox(height: 16),
+                    Text(
+                      'ONBOARD NEW CLIENT',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: isDark ? Colors.white : Colors.black,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  _buildInput(
-                      'Full Name', nameCtrl, Icons.person_outline, isDark),
-                  const SizedBox(height: 10),
-                  _buildInput(
-                    'Age',
-                    ageCtrl,
-                    Icons.cake_outlined,
-                    isDark,
-                    keyboardType: TextInputType.number,
-                  ),
-                  const SizedBox(height: 10),
-                  _buildInput(
-                    'Weight (kg)',
-                    weightCtrl,
-                    Icons.monitor_weight_outlined,
-                    isDark,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
+                    const SizedBox(height: 16),
+                    _buildInput(
+                        'Full Name', nameCtrl, Icons.person_outline, isDark),
+                    const SizedBox(height: 10),
+                    _buildInput(
+                      'Age',
+                      ageCtrl,
+                      Icons.cake_outlined,
+                      isDark,
+                      keyboardType: TextInputType.number,
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  _buildInput(
-                    'Email Address', emailCtrl, Icons.mail_outline, isDark,
-                    serverError: duplicateEmailError,
-                    onChanged: (_) => setSheetState(() => duplicateEmailError = null),
-                  ),
-                  const SizedBox(height: 10),
-                  _buildInput(
-                    'Phone Number', phoneCtrl, Icons.phone_outlined, isDark,
-                    serverError: duplicatePhoneError,
-                    onChanged: (_) => setSheetState(() => duplicatePhoneError = null),
-                  ),
-                  const SizedBox(height: 10),
-                  _buildInput(
-                      'Primary Goal', goalCtrl, Icons.flag_outlined, isDark),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedCoachId,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: 'Assign Primary Coach',
-                      filled: true,
-                      fillColor: isDark
-                          ? const Color(0xFF1C1C1E)
-                          : const Color(0xFFF2F2F7),
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none),
+                    const SizedBox(height: 10),
+                    _buildInput(
+                      'Weight (kg)',
+                      weightCtrl,
+                      Icons.monitor_weight_outlined,
+                      isDark,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
                     ),
-                    items: activeCoaches
-                        .map((c) =>
-                            DropdownMenuItem(value: c.id, child: Text(c.name)))
-                        .toList(),
-                    onChanged: (val) =>
-                        setSheetState(() => selectedCoachId = val!),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: selectedPackageId,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: 'Initial Package',
-                      filled: true,
-                      fillColor: isDark
-                          ? const Color(0xFF1C1C1E)
-                          : const Color(0xFFF2F2F7),
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none),
+                    const SizedBox(height: 10),
+                    _buildInput(
+                      'Email Address',
+                      emailCtrl,
+                      Icons.mail_outline,
+                      isDark,
+                      serverError: duplicateEmailError,
+                      onChanged: (_) =>
+                          setSheetState(() => duplicateEmailError = null),
                     ),
-                    items: activePackages
-                        .map((p) => DropdownMenuItem(
-                            value: p.id,
-                            child: Text(
-                                '${p.title} (${p.totalSessions} sessions)')))
-                        .toList(),
-                    onChanged: (val) =>
-                        setSheetState(() => selectedPackageId = val!),
-                  ),
-                  const SizedBox(height: 20),
-                  ApplePillButton(
-                    label: isSaving ? 'Saving…' : 'Register & Assign Client',
-                    width: double.infinity,
-                    onPressed: isSaving ? null : () async {
-                      if (formKey.currentState?.validate() != true) return;
-                      final age = int.tryParse(ageCtrl.text.trim());
-                      final weight = double.tryParse(weightCtrl.text.trim());
-                      if (nameCtrl.text.trim().isEmpty ||
-                          age == null ||
-                          age < 0 ||
-                          weight == null ||
-                          weight < 0) {
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Enter a name, valid age, and valid weight.',
+                    const SizedBox(height: 10),
+                    _buildInput(
+                      'Phone Number',
+                      phoneCtrl,
+                      Icons.phone_outlined,
+                      isDark,
+                      serverError: duplicatePhoneError,
+                      onChanged: (_) =>
+                          setSheetState(() => duplicatePhoneError = null),
+                    ),
+                    const SizedBox(height: 10),
+                    _buildInput(
+                        'Primary Goal', goalCtrl, Icons.flag_outlined, isDark),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedCoachId,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: 'Assign Primary Coach',
+                        filled: true,
+                        fillColor: isDark
+                            ? const Color(0xFF1C1C1E)
+                            : const Color(0xFFF2F2F7),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide.none),
+                      ),
+                      items: activeCoaches
+                          .map((c) => DropdownMenuItem(
+                              value: c.id, child: Text(c.name)))
+                          .toList(),
+                      onChanged: (val) =>
+                          setSheetState(() => selectedCoachId = val!),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: selectedPackageId,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: 'Initial Package',
+                        filled: true,
+                        fillColor: isDark
+                            ? const Color(0xFF1C1C1E)
+                            : const Color(0xFFF2F2F7),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide.none),
+                      ),
+                      items: activePackages
+                          .map((p) => DropdownMenuItem(
+                              value: p.id,
+                              child: Text(
+                                  '${p.title} (${p.totalSessions} sessions)')))
+                          .toList(),
+                      onChanged: (val) =>
+                          setSheetState(() => selectedPackageId = val!),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Initial Payment Status',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.secondaryText(isDark),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: isSaving
+                                ? null
+                                : () => setSheetState(
+                                    () => paymentStatus = PaymentStatus.paid),
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(
+                                color: paymentStatus == PaymentStatus.paid
+                                    ? (isDark ? Colors.white : Colors.black)
+                                    : AppTheme.hairline(isDark),
+                                width:
+                                    paymentStatus == PaymentStatus.paid ? 2 : 1,
+                              ),
                             ),
+                            child: const Text('Paid'),
                           ),
-                        );
-                        return;
-                      }
-                      final selectedPkg = widget.state.packages
-                          .where((p) => p.id == selectedPackageId)
-                          .firstOrNull;
-                      if (selectedPkg == null) {
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          const SnackBar(
-                              content: Text('Select an available package.')),
-                        );
-                        return;
-                      }
-                      final newClient = Client(
-                        id: 'client_${DateTime.now().microsecondsSinceEpoch}',
-                        name: nameCtrl.text.trim(),
-                        age: age,
-                        weightKg: weight,
-                        level: 'Beginner',
-                        goal: goalCtrl.text.trim().isEmpty
-                            ? 'General Fitness'
-                            : goalCtrl.text.trim(),
-                        phone: phoneCtrl.text.trim(),
-                        email: emailCtrl.text.trim(),
-                        currentWorkoutType: WorkoutType.rest,
-                        weightHistory: weight == 0
-                            ? const []
-                            : [
-                                WeightLog(
-                                    date: DateTime.now(), weightKg: weight)
-                              ],
-                        pastWorkouts: const [],
-                        assignedExercises: const [],
-                        coachId: selectedCoachId,
-                        packageId: selectedPackageId,
-                        totalSessionsPurchased: selectedPkg.totalSessions,
-                        remainingSessions: selectedPkg.totalSessions,
-                        completedSessionsCount: 0,
-                        paymentStatus: PaymentStatus.paid,
-                      );
-                      try {
-                        setSheetState(() => isSaving = true);
-                        await widget.state.addClient(newClient);
-                      } catch (error, stack) {
-                        if (!ctx.mounted) return;
-                        setSheetState(() => isSaving = false);
-                        if (error is AtlasAppException &&
-                            error.field == 'email') {
-                          setSheetState(() =>
-                              duplicateEmailError = error.message);
-                        } else if (error is AtlasAppException &&
-                            error.field == 'phone') {
-                          setSheetState(() =>
-                              duplicatePhoneError = error.message);
-                        }
-                        _showClientError(error, stackTrace: stack);
-                        return;
-                      }
-                      if (!ctx.mounted) return;
-                      Navigator.pop(ctx);
-                    },
-                  ),
-                ],
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: isSaving
+                                ? null
+                                : () => setSheetState(() =>
+                                    paymentStatus = PaymentStatus.pending),
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(
+                                color: paymentStatus == PaymentStatus.pending
+                                    ? AppTheme.secondaryText(isDark)
+                                    : AppTheme.hairline(isDark),
+                                width: paymentStatus == PaymentStatus.pending
+                                    ? 2
+                                    : 1,
+                              ),
+                            ),
+                            child: const Text('Pending invoice'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    ApplePillButton(
+                      label: isSaving ? 'Saving…' : 'Register & Assign Client',
+                      width: double.infinity,
+                      onPressed: isSaving
+                          ? null
+                          : () async {
+                              if (formKey.currentState?.validate() != true) {
+                                return;
+                              }
+                              final age = int.tryParse(ageCtrl.text.trim());
+                              final weight =
+                                  double.tryParse(weightCtrl.text.trim());
+                              if (nameCtrl.text.trim().isEmpty ||
+                                  age == null ||
+                                  age < 0 ||
+                                  weight == null ||
+                                  weight < 0) {
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Enter a name, valid age, and valid weight.',
+                                    ),
+                                  ),
+                                );
+                                return;
+                              }
+                              final selectedPkg = widget.state.packages
+                                  .where((p) => p.id == selectedPackageId)
+                                  .firstOrNull;
+                              if (selectedPkg == null) {
+                                ScaffoldMessenger.of(ctx).showSnackBar(
+                                  const SnackBar(
+                                      content:
+                                          Text('Select an available package.')),
+                                );
+                                return;
+                              }
+                              final newClient = Client(
+                                id: 'client_${DateTime.now().microsecondsSinceEpoch}',
+                                name: nameCtrl.text.trim(),
+                                age: age,
+                                weightKg: weight,
+                                level: 'Beginner',
+                                goal: goalCtrl.text.trim().isEmpty
+                                    ? 'General Fitness'
+                                    : goalCtrl.text.trim(),
+                                phone: phoneCtrl.text.trim(),
+                                email: emailCtrl.text.trim(),
+                                currentWorkoutType: WorkoutType.rest,
+                                weightHistory: weight == 0
+                                    ? const []
+                                    : [
+                                        WeightLog(
+                                            date: DateTime.now(),
+                                            weightKg: weight)
+                                      ],
+                                pastWorkouts: const [],
+                                assignedExercises: const [],
+                                coachId: selectedCoachId,
+                                packageId: selectedPackageId,
+                                totalSessionsPurchased:
+                                    selectedPkg.totalSessions,
+                                remainingSessions: selectedPkg.totalSessions,
+                                completedSessionsCount: 0,
+                                paymentStatus: paymentStatus,
+                              );
+                              try {
+                                setSheetState(() => isSaving = true);
+                                await widget.state.addClient(newClient);
+                              } catch (error, stack) {
+                                if (!ctx.mounted) return;
+                                setSheetState(() => isSaving = false);
+                                if (error is AtlasAppException &&
+                                    error.field == 'email') {
+                                  setSheetState(() =>
+                                      duplicateEmailError = error.message);
+                                } else if (error is AtlasAppException &&
+                                    error.field == 'phone') {
+                                  setSheetState(() =>
+                                      duplicatePhoneError = error.message);
+                                }
+                                _showClientError(error, stackTrace: stack);
+                                return;
+                              }
+                              if (!ctx.mounted) return;
+                              Navigator.pop(ctx);
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      paymentStatus == PaymentStatus.paid
+                                          ? 'Client onboarded with a paid package.'
+                                          : 'Client onboarded with a pending invoice; no sessions were credited.',
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                    ),
+                  ],
+                ),
               ),
-            ),
             ),
           );
         },
@@ -677,14 +772,14 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
     };
     return TextFormField(
       controller: ctrl,
-      keyboardType: keyboardType ?? switch (label) {
-        'Email Address' => TextInputType.emailAddress,
-        'Phone Number' => TextInputType.phone,
-        _ => null,
-      },
-      inputFormatters: label == 'Phone Number'
-          ? AtlasValidators.phoneInputFormatters
-          : null,
+      keyboardType: keyboardType ??
+          switch (label) {
+            'Email Address' => TextInputType.emailAddress,
+            'Phone Number' => TextInputType.phone,
+            _ => null,
+          },
+      inputFormatters:
+          label == 'Phone Number' ? AtlasValidators.phoneInputFormatters : null,
       validator: validator,
       autovalidateMode: AutovalidateMode.onUserInteraction,
       onChanged: onChanged,

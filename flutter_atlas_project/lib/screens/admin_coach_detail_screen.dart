@@ -58,7 +58,8 @@ class _AdminCoachDetailScreenState extends State<AdminCoachDetailScreen> {
                     controller: phoneController,
                     keyboardType: TextInputType.phone,
                     inputFormatters: AtlasValidators.phoneInputFormatters,
-                    decoration: const InputDecoration(labelText: 'Phone number'),
+                    decoration:
+                        const InputDecoration(labelText: 'Phone number'),
                     validator: AtlasValidators.phone,
                   ),
                   TextFormField(
@@ -67,18 +68,21 @@ class _AdminCoachDetailScreenState extends State<AdminCoachDetailScreen> {
                   ),
                   TextFormField(
                     controller: rateController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
                     decoration: InputDecoration(
-                      labelText: coach.commissionType == CommissionType.percentage
-                          ? 'Commission rate (%)'
-                          : 'Commission per session',
+                      labelText:
+                          coach.commissionType == CommissionType.percentage
+                              ? 'Commission rate (%)'
+                              : 'Commission per session',
                     ),
                     validator: (value) {
                       final rate = double.tryParse(value?.trim() ?? '');
-                      if (rate == null || rate < 0) {
+                      if (rate == null || !rate.isFinite || rate < 0) {
                         return 'Enter a valid commission rate';
                       }
-                      if (coach.commissionType == CommissionType.percentage && rate > 100) {
+                      if (coach.commissionType == CommissionType.percentage &&
+                          rate > 100) {
                         return 'Percentage must be 100 or less';
                       }
                       return null;
@@ -99,16 +103,18 @@ class _AdminCoachDetailScreenState extends State<AdminCoachDetailScreen> {
                   : () async {
                       if (formKey.currentState?.validate() != true) return;
                       setDialogState(() => isSaving = true);
-                      final enteredRate = double.parse(rateController.text.trim());
+                      final enteredRate =
+                          double.parse(rateController.text.trim());
                       try {
                         await widget.state.updateAdminCoachDetails(
                           coachId: coach.id,
                           name: nameController.text,
                           phone: phoneController.text,
                           specialty: specialtyController.text,
-                          commissionRate: coach.commissionType == CommissionType.percentage
-                              ? enteredRate / 100
-                              : enteredRate,
+                          commissionRate:
+                              coach.commissionType == CommissionType.percentage
+                                  ? enteredRate / 100
+                                  : enteredRate,
                         );
                       } catch (error, stack) {
                         if (!mounted) return;

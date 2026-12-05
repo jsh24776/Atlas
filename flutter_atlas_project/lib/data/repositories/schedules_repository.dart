@@ -49,5 +49,26 @@ class SchedulesRepository {
         'appStatus': appStatus,
       });
 
+  Future<void> cancel(String scheduleId) async {
+    final scheduleRef = _schedules.doc(scheduleId);
+    await _firestore.runTransaction<void>((transaction) async {
+      final snapshot = await transaction.get(scheduleRef);
+      if (!snapshot.exists) {
+        throw StateError('The session no longer exists.');
+      }
+      final status = snapshot.data()?['status'];
+      if (status == 'completed') {
+        throw StateError('A completed session cannot be cancelled.');
+      }
+      if (status == 'cancelled') {
+        throw StateError('This session is already cancelled.');
+      }
+      transaction.update(scheduleRef, {
+        'status': 'cancelled',
+        'appStatus': 'cancelled',
+      });
+    });
+  }
+
   Future<void> delete(String scheduleId) => _schedules.doc(scheduleId).delete();
 }

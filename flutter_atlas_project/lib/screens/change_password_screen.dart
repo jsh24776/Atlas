@@ -78,8 +78,26 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
           actions: [
             if (isRequired)
               TextButton(
-                onPressed: widget.state.logout,
-                child: const Text('Sign Out'),
+                onPressed: widget.state.isLoggingOut
+                    ? null
+                    : () async {
+                        try {
+                          await widget.state.logout();
+                        } catch (error, stack) {
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(FirebaseErrorMapper.map(
+                                error,
+                                stackTrace: stack,
+                              )),
+                            ),
+                          );
+                        }
+                      },
+                child: Text(
+                  widget.state.isLoggingOut ? 'Signing Out…' : 'Sign Out',
+                ),
               ),
           ],
         ),

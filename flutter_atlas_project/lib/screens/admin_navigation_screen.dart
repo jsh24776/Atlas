@@ -192,16 +192,37 @@ class _AdminNavigationScreenState extends State<AdminNavigationScreen> {
                   },
                 ),
                 IconButton(
-                  tooltip: 'Sign Out',
+                  tooltip:
+                      widget.state.isLoggingOut ? 'Signing Out' : 'Sign Out',
                   visualDensity: VisualDensity.compact,
                   constraints:
                       const BoxConstraints.tightFor(width: 44, height: 44),
                   padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.logout_rounded, size: 20),
-                  onPressed: () {
-                    HapticFeedback.mediumImpact();
-                    widget.state.logout();
-                  },
+                  icon: widget.state.isLoggingOut
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.logout_rounded, size: 20),
+                  onPressed: widget.state.isLoggingOut
+                      ? null
+                      : () async {
+                          HapticFeedback.mediumImpact();
+                          try {
+                            await widget.state.logout();
+                          } catch (error, stack) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(FirebaseErrorMapper.map(
+                                  error,
+                                  stackTrace: stack,
+                                )),
+                              ),
+                            );
+                          }
+                        },
                 ),
               ],
             ),

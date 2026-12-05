@@ -76,7 +76,8 @@ class ProfileScreen extends StatelessWidget {
     final nameController = TextEditingController(text: state.coachName);
     final specialtyController =
         TextEditingController(text: state.coachSpecialty);
-    final phoneController = TextEditingController(text: state.activeCoach.phone);
+    final phoneController =
+        TextEditingController(text: state.activeCoach.phone);
     final formKey = GlobalKey<FormState>();
     String? currentAvatar = state.coachAvatarUrl;
     String? currentPhotoBase64 = state.activeCoach.photoBase64;
@@ -104,114 +105,123 @@ class ProfileScreen extends StatelessWidget {
                 key: formKey,
                 autovalidateMode: AutovalidateMode.onUserInteraction,
                 child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Pull indicator bar
-                    Center(
-                      child: Container(
-                        width: 36.0,
-                        height: 5.0,
-                        decoration: BoxDecoration(
-                          color: isDark ? Colors.white24 : Colors.black12,
-                          borderRadius: BorderRadius.circular(2.5),
+                  physics: const BouncingScrollPhysics(),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Pull indicator bar
+                      Center(
+                        child: Container(
+                          width: 36.0,
+                          height: 5.0,
+                          decoration: BoxDecoration(
+                            color: isDark ? Colors.white24 : Colors.black12,
+                            borderRadius: BorderRadius.circular(2.5),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 16.0),
+                      const SizedBox(height: 16.0),
 
-                    // Sheet Header
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(context),
-                          child: Text(
-                            'Cancel',
-                            style: AppTypography.body.copyWith(
-                              color: isDark ? Colors.white70 : Colors.black54,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          'Edit Profile',
-                          style: AppTypography.headline
-                              .copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        TextButton(
-                          onPressed: () async {
-                            if (formKey.currentState?.validate() != true) return;
-                            HapticFeedback.lightImpact();
-                            try {
-                              await state.updateCoachProfile(
-                                name: nameController.text.trim(),
-                                specialty: specialtyController.text.trim(),
-                                phone: phoneController.text.trim(),
-                                avatarUrl: currentAvatar,
-                                photoBase64: currentPhotoBase64,
-                              );
-                            } catch (error, stack) {
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(FirebaseErrorMapper.map(
-                                      error,
-                                      stackTrace: stack)),
-                                ),
-                              );
-                              return;
-                            }
-                            if (!context.mounted) return;
-                            Navigator.pop(context);
-                          },
-                          child: Text(
-                            'Done',
-                            style: AppTypography.body.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: isDark ? Colors.white : Colors.black,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20.0),
-
-                    // Avatar Preview & Upload / Change
-                    Center(
-                      child: Column(
+                      // Sheet Header
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Stack(
-                            alignment: Alignment.bottomRight,
-                            children: [
-                              Container(
-                                width: 90.0,
-                                height: 90.0,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: isDark
-                                      ? const Color(0xFF2C2C2E)
-                                      : const Color(0xFFE5E5EA),
-                                  border: Border.all(
-                                    color: isDark
-                                        ? Colors.white12
-                                        : Colors.black12,
-                                    width: 2.0,
+                          TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: Text(
+                              'Cancel',
+                              style: AppTypography.body.copyWith(
+                                color: isDark ? Colors.white70 : Colors.black54,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            'Edit Profile',
+                            style: AppTypography.headline
+                                .copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              if (formKey.currentState?.validate() != true) {
+                                return;
+                              }
+                              HapticFeedback.lightImpact();
+                              try {
+                                await state.updateCoachProfile(
+                                  name: nameController.text.trim(),
+                                  specialty: specialtyController.text.trim(),
+                                  phone: phoneController.text.trim(),
+                                  avatarUrl: currentAvatar,
+                                  photoBase64: currentPhotoBase64,
+                                );
+                              } catch (error, stack) {
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(FirebaseErrorMapper.map(error,
+                                        stackTrace: stack)),
                                   ),
-                                ),
-                                clipBehavior: Clip.antiAlias,
-                                child: coachAvatarImageProvider(
-                                            currentAvatar,
-                                            photoBase64: currentPhotoBase64) !=
-                                        null
-                                    ? Image(
-                                        image: coachAvatarImageProvider(
-                                            currentAvatar,
-                                            photoBase64:
-                                                currentPhotoBase64)!,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) => Center(
+                                );
+                                return;
+                              }
+                              if (!context.mounted) return;
+                              Navigator.pop(context);
+                            },
+                            child: Text(
+                              'Done',
+                              style: AppTypography.body.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: isDark ? Colors.white : Colors.black,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20.0),
+
+                      // Avatar Preview & Upload / Change
+                      Center(
+                        child: Column(
+                          children: [
+                            Stack(
+                              alignment: Alignment.bottomRight,
+                              children: [
+                                Container(
+                                  width: 90.0,
+                                  height: 90.0,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: isDark
+                                        ? const Color(0xFF2C2C2E)
+                                        : const Color(0xFFE5E5EA),
+                                    border: Border.all(
+                                      color: isDark
+                                          ? Colors.white12
+                                          : Colors.black12,
+                                      width: 2.0,
+                                    ),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: coachAvatarImageProvider(currentAvatar,
+                                              photoBase64:
+                                                  currentPhotoBase64) !=
+                                          null
+                                      ? Image(
+                                          image: coachAvatarImageProvider(
+                                              currentAvatar,
+                                              photoBase64: currentPhotoBase64)!,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) => Center(
+                                            child: Text(
+                                              _getInitials(nameController.text),
+                                              style: const TextStyle(
+                                                  fontSize: 28.0,
+                                                  fontWeight: FontWeight.bold),
+                                            ),
+                                          ),
+                                        )
+                                      : Center(
                                           child: Text(
                                             _getInitials(nameController.text),
                                             style: const TextStyle(
@@ -219,251 +229,247 @@ class ProfileScreen extends StatelessWidget {
                                                 fontWeight: FontWeight.bold),
                                           ),
                                         ),
-                                      )
-                                    : Center(
-                                        child: Text(
-                                          _getInitials(nameController.text),
-                                          style: const TextStyle(
-                                              fontSize: 28.0,
-                                              fontWeight: FontWeight.bold),
-                                        ),
-                                      ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.all(6.0),
-                                decoration: BoxDecoration(
-                                  color: isDark ? Colors.white : Colors.black,
-                                  shape: BoxShape.circle,
                                 ),
-                                child: Icon(
-                                  Icons.camera_alt,
-                                  size: 14.0,
-                                  color: isDark ? Colors.black : Colors.white,
+                                Container(
+                                  padding: const EdgeInsets.all(6.0),
+                                  decoration: BoxDecoration(
+                                    color: isDark ? Colors.white : Colors.black,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.camera_alt,
+                                    size: 14.0,
+                                    color: isDark ? Colors.black : Colors.white,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10.0),
-                          Wrap(
-                            spacing: 8.0,
-                            children: [
-                              TextButton.icon(
-                                onPressed: () async {
-                                  try {
-                                    final photo = await ImagePicker().pickImage(
-                                      source: ImageSource.gallery,
-                                      imageQuality: 70,
-                                      maxWidth: 300,
-                                      maxHeight: 300,
-                                    );
-                                    if (!context.mounted || photo == null) {
-                                      return;
-                                    }
-                                    final bytes = await photo.readAsBytes();
-                                    if (!context.mounted) return;
-                                    if (bytes.length > 70 * 1024) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(
+                              ],
+                            ),
+                            const SizedBox(height: 10.0),
+                            Wrap(
+                              spacing: 8.0,
+                              children: [
+                                TextButton.icon(
+                                  onPressed: () async {
+                                    try {
+                                      final photo =
+                                          await ImagePicker().pickImage(
+                                        source: ImageSource.gallery,
+                                        imageQuality: 70,
+                                        maxWidth: 300,
+                                        maxHeight: 300,
+                                      );
+                                      if (!context.mounted || photo == null) {
+                                        return;
+                                      }
+                                      final bytes = await photo.readAsBytes();
+                                      if (!context.mounted) return;
+                                      if (bytes.length > 70 * 1024) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Photo is too large. Choose a smaller image.',
+                                            ),
+                                          ),
+                                        );
+                                        return;
+                                      }
+                                      setSheetState(() {
+                                        currentAvatar = null;
+                                        currentPhotoBase64 =
+                                            base64Encode(bytes);
+                                      });
+                                    } on PlatformException catch (error) {
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
                                           content: Text(
-                                            'Photo is too large. Choose a smaller image.',
+                                            'Could not select photo: ${error.message ?? error.code}',
                                           ),
                                         ),
                                       );
-                                      return;
-                                    }
-                                    setSheetState(() {
-                                      currentAvatar = null;
-                                      currentPhotoBase64 = base64Encode(bytes);
-                                    });
-                                  } on PlatformException catch (error) {
-                                    if (!context.mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Could not select photo: ${error.message ?? error.code}',
+                                    } catch (error, stack) {
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(FirebaseErrorMapper.map(
+                                            error,
+                                            stackTrace: stack,
+                                          )),
                                         ),
-                                      ),
-                                    );
-                                  } catch (error, stack) {
-                                    if (!context.mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(FirebaseErrorMapper.map(
-                                          error,
-                                          stackTrace: stack,
-                                        )),
-                                      ),
-                                    );
-                                  }
-                                },
-                                icon: const Icon(Icons.photo_library_outlined,
-                                    size: 16.0),
-                                label: const Text('Choose from device',
-                                    style: TextStyle(fontSize: 13.0)),
-                              ),
-                              if (currentAvatar != null)
-                                TextButton.icon(
-                                  onPressed: () {
-                                    setSheetState(() {
-                                      currentAvatar = null;
-                                      currentPhotoBase64 = null;
-                                    });
+                                      );
+                                    }
                                   },
-                                  icon: const Icon(Icons.delete_outline,
+                                  icon: const Icon(Icons.photo_library_outlined,
                                       size: 16.0),
-                                  label: const Text('Remove Photo',
+                                  label: const Text('Choose from device',
                                       style: TextStyle(fontSize: 13.0)),
                                 ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20.0),
-
-                    // Coach Name Field
-                    Text(
-                      'COACH NAME',
-                      style: AppTypography.caption.copyWith(
-                        color: isDark
-                            ? AppColors.darkSecondaryText
-                            : AppColors.lightSecondaryText,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                    const SizedBox(height: 6.0),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF2C2C2E)
-                            : const Color(0xFFF2F2F7),
-                        borderRadius: BorderRadius.circular(12.0),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 14.0),
-                      child: TextFormField(
-                        controller: nameController,
-                        validator: AtlasValidators.fullName,
-                        autovalidateMode: AutovalidateMode.onUserInteraction,
-                        style: TextStyle(
-                            color: isDark ? Colors.white : Colors.black,
-                            fontSize: 15.0),
-                        decoration: const InputDecoration(
-                          hintText: 'Your Full Name',
-                          border: InputBorder.none,
-                        ),
-                        onChanged: (_) => setSheetState(() {}),
-                      ),
-                    ),
-                    const SizedBox(height: 16.0),
-
-                    Text(
-                      'PHONE NUMBER',
-                      style: AppTypography.caption.copyWith(
-                        color: isDark
-                            ? AppColors.darkSecondaryText
-                            : AppColors.lightSecondaryText,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                    const SizedBox(height: 6.0),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF2C2C2E)
-                            : const Color(0xFFF2F2F7),
-                        borderRadius: BorderRadius.circular(12.0),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 14.0),
-                      child: TextFormField(
-                        controller: phoneController,
-                        keyboardType: TextInputType.phone,
-                        inputFormatters: AtlasValidators.phoneInputFormatters,
-                        validator: AtlasValidators.phone,
-                        autovalidateMode: AutovalidateMode.onUserInteraction,
-                        style: TextStyle(
-                            color: isDark ? Colors.white : Colors.black,
-                            fontSize: 15.0),
-                        decoration: const InputDecoration(
-                          hintText: '11-digit phone number',
-                          border: InputBorder.none,
+                                if (currentAvatar != null)
+                                  TextButton.icon(
+                                    onPressed: () {
+                                      setSheetState(() {
+                                        currentAvatar = null;
+                                        currentPhotoBase64 = null;
+                                      });
+                                    },
+                                    icon: const Icon(Icons.delete_outline,
+                                        size: 16.0),
+                                    label: const Text('Remove Photo',
+                                        style: TextStyle(fontSize: 13.0)),
+                                  ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 16.0),
+                      const SizedBox(height: 20.0),
 
-                    // Specialty / Title Field
-                    Text(
-                      'SPECIALTY & BIO',
-                      style: AppTypography.caption.copyWith(
-                        color: isDark
-                            ? AppColors.darkSecondaryText
-                            : AppColors.lightSecondaryText,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                    const SizedBox(height: 6.0),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? const Color(0xFF2C2C2E)
-                            : const Color(0xFFF2F2F7),
-                        borderRadius: BorderRadius.circular(12.0),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 14.0),
-                      child: TextField(
-                        controller: specialtyController,
-                        style: TextStyle(
-                            color: isDark ? Colors.white : Colors.black,
-                            fontSize: 15.0),
-                        decoration: const InputDecoration(
-                          hintText: 'Head Strength & Conditioning Coach',
-                          border: InputBorder.none,
+                      // Coach Name Field
+                      Text(
+                        'COACH NAME',
+                        style: AppTypography.caption.copyWith(
+                          color: isDark
+                              ? AppColors.darkSecondaryText
+                              : AppColors.lightSecondaryText,
+                          letterSpacing: 0.8,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 24.0),
-
-                    // Save Button
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isDark ? Colors.white : Colors.black,
-                        foregroundColor: isDark ? Colors.black : Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14.0),
-                        shape: RoundedRectangleBorder(
+                      const SizedBox(height: 6.0),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF2C2C2E)
+                              : const Color(0xFFF2F2F7),
                           borderRadius: BorderRadius.circular(12.0),
                         ),
-                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 14.0),
+                        child: TextFormField(
+                          controller: nameController,
+                          validator: AtlasValidators.fullName,
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
+                          style: TextStyle(
+                              color: isDark ? Colors.white : Colors.black,
+                              fontSize: 15.0),
+                          decoration: const InputDecoration(
+                            hintText: 'Your Full Name',
+                            border: InputBorder.none,
+                          ),
+                          onChanged: (_) => setSheetState(() {}),
+                        ),
                       ),
-                      onPressed: () async {
-                        if (formKey.currentState?.validate() != true) return;
-                        HapticFeedback.lightImpact();
-                        try {
-                          await state.updateCoachProfile(
-                            name: nameController.text.trim(),
-                            specialty: specialtyController.text.trim(),
-                            phone: phoneController.text.trim(),
-                            avatarUrl: currentAvatar,
-                            photoBase64: currentPhotoBase64,
-                          );
-                        } catch (error, stack) {
+                      const SizedBox(height: 16.0),
+
+                      Text(
+                        'PHONE NUMBER',
+                        style: AppTypography.caption.copyWith(
+                          color: isDark
+                              ? AppColors.darkSecondaryText
+                              : AppColors.lightSecondaryText,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                      const SizedBox(height: 6.0),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF2C2C2E)
+                              : const Color(0xFFF2F2F7),
+                          borderRadius: BorderRadius.circular(12.0),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 14.0),
+                        child: TextFormField(
+                          controller: phoneController,
+                          keyboardType: TextInputType.phone,
+                          inputFormatters: AtlasValidators.phoneInputFormatters,
+                          validator: AtlasValidators.phone,
+                          autovalidateMode: AutovalidateMode.onUserInteraction,
+                          style: TextStyle(
+                              color: isDark ? Colors.white : Colors.black,
+                              fontSize: 15.0),
+                          decoration: const InputDecoration(
+                            hintText: '11-digit phone number',
+                            border: InputBorder.none,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16.0),
+
+                      // Specialty / Title Field
+                      Text(
+                        'SPECIALTY & BIO',
+                        style: AppTypography.caption.copyWith(
+                          color: isDark
+                              ? AppColors.darkSecondaryText
+                              : AppColors.lightSecondaryText,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                      const SizedBox(height: 6.0),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? const Color(0xFF2C2C2E)
+                              : const Color(0xFFF2F2F7),
+                          borderRadius: BorderRadius.circular(12.0),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 14.0),
+                        child: TextField(
+                          controller: specialtyController,
+                          style: TextStyle(
+                              color: isDark ? Colors.white : Colors.black,
+                              fontSize: 15.0),
+                          decoration: const InputDecoration(
+                            hintText: 'Head Strength & Conditioning Coach',
+                            border: InputBorder.none,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24.0),
+
+                      // Save Button
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: isDark ? Colors.white : Colors.black,
+                          foregroundColor: isDark ? Colors.black : Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14.0),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.0),
+                          ),
+                          elevation: 0,
+                        ),
+                        onPressed: () async {
+                          if (formKey.currentState?.validate() != true) return;
+                          HapticFeedback.lightImpact();
+                          try {
+                            await state.updateCoachProfile(
+                              name: nameController.text.trim(),
+                              specialty: specialtyController.text.trim(),
+                              phone: phoneController.text.trim(),
+                              avatarUrl: currentAvatar,
+                              photoBase64: currentPhotoBase64,
+                            );
+                          } catch (error, stack) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(FirebaseErrorMapper.map(error,
+                                    stackTrace: stack)),
+                              ),
+                            );
+                            return;
+                          }
                           if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(FirebaseErrorMapper.map(error,
-                                  stackTrace: stack)),
-                            ),
-                          );
-                          return;
-                        }
-                        if (!context.mounted) return;
-                        Navigator.pop(context);
-                      },
-                      child: const Text('Save Profile Changes',
-                          style: TextStyle(fontWeight: FontWeight.w600)),
-                    ),
-                  ],
+                          Navigator.pop(context);
+                        },
+                        child: const Text('Save Profile Changes',
+                            style: TextStyle(fontWeight: FontWeight.w600)),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               ),
             );
           },
@@ -552,12 +558,14 @@ class ProfileScreen extends StatelessWidget {
                                   clipBehavior: Clip.antiAlias,
                                   child: coachAvatarImageProvider(
                                               state.coachAvatarUrl,
-                                              photoBase64: state.activeCoach.photoBase64) !=
+                                              photoBase64: state
+                                                  .activeCoach.photoBase64) !=
                                           null
                                       ? Image(
                                           image: coachAvatarImageProvider(
                                               state.coachAvatarUrl,
-                                              photoBase64: state.activeCoach.photoBase64)!,
+                                              photoBase64: state
+                                                  .activeCoach.photoBase64)!,
                                           fit: BoxFit.cover,
                                           errorBuilder: (_, __, ___) => Center(
                                             child: Text(
@@ -788,12 +796,28 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   ListTile(
                     leading: const Icon(Icons.logout_rounded),
-                    title: const Text('Sign Out',
-                        style: TextStyle(fontWeight: FontWeight.w600)),
-                    onTap: () {
-                      HapticFeedback.mediumImpact();
-                      state.logout();
-                    },
+                    title: Text(
+                      state.isLoggingOut ? 'Signing Out…' : 'Sign Out',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    onTap: state.isLoggingOut
+                        ? null
+                        : () async {
+                            HapticFeedback.mediumImpact();
+                            try {
+                              await state.logout();
+                            } catch (error, stack) {
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(FirebaseErrorMapper.map(
+                                    error,
+                                    stackTrace: stack,
+                                  )),
+                                ),
+                              );
+                            }
+                          },
                   ),
                 ],
               ),

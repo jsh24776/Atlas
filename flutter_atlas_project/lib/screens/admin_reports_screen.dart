@@ -94,11 +94,44 @@ class AdminReportsScreen extends StatelessWidget {
                           fontSize: 12, color: AppTheme.secondaryText(isDark)),
                     ),
                     Text(
-                      'Coaches Paid: ₱${state.totalCoachCommissions.toStringAsFixed(0)}',
+                      'Coaches Paid: ₱${state.paidCommissions.toStringAsFixed(0)}',
                       style: TextStyle(
                           fontSize: 12, color: AppTheme.secondaryText(isDark)),
                     ),
                   ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          Text(
+            'COACH COMMISSIONS BY STATUS',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.2,
+                ),
+          ),
+          const SizedBox(height: 10),
+          InsetGroupedCard(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                _commissionStatusSummary(
+                  'Pending',
+                  state.pendingCommissions,
+                  isDark,
+                ),
+                _commissionStatusSummary(
+                  'Approved',
+                  state.approvedCommissions,
+                  isDark,
+                ),
+                _commissionStatusSummary(
+                  'Paid',
+                  state.paidCommissions,
+                  isDark,
                 ),
               ],
             ),
@@ -233,4 +266,29 @@ class AdminReportsScreen extends StatelessWidget {
       ),
     );
   }
+
+  Widget _commissionStatusSummary(String label, double amount, bool isDark) =>
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                color: AppTheme.secondaryText(isDark),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '₱${amount.toStringAsFixed(0)}',
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      );
 }
