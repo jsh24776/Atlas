@@ -8,6 +8,8 @@ import 'package:atlas/screens/schedule_screen.dart';
 import 'package:atlas/screens/session_summary_screen.dart';
 import 'package:atlas/screens/today_screen.dart';
 import 'package:atlas/state/atlas_state.dart';
+import 'package:atlas/utils/schedule_ux.dart';
+import 'package:atlas/widgets/bulk_schedule_editor.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +29,148 @@ void main() {
           contains('session not found'),
         ),
       ),
+    );
+    state.dispose();
+  });
+
+  test('bulk conflicts identify the blocking date, client, and status',
+      () async {
+    final firestore = FakeFirebaseFirestore();
+    final state = _state(firestore)
+      ..currentGymId = 'gym-1'
+      ..currentRole = UserRole.coach
+      ..currentCoachId = 'coach-1'
+      ..isLoggedIn = true;
+    final client = _client();
+    state.clients.add(client);
+    await firestore.collection('clients').doc(client.id).set({
+      'gymId': 'gym-1',
+      'status': 'active',
+      'assignedCoachId': 'coach-1',
+      'sessionsRemaining': 6,
+    });
+
+    final date = DateTime(2026, 12, 7, 10);
+    final existing = _session(
+      id: 'existing',
+      date: date,
+      startTime: '10:00',
+    );
+    await firestore.collection('schedules').doc(existing.id).set(
+          sessionToDocument(existing, 'gym-1').toMap(),
+        );
+
+    final requested = _session(
+      id: 'requested',
+      date: date,
+      startTime: '10:00',
+    );
+    await expectLater(
+      state.addBulkSessions([requested]),
+      throwsA(
+        isA<StateError>()
+            .having((error) => error.message, 'message', contains('Dec 7'))
+            .having(
+                (error) => error.message, 'message', contains('Jordan Client'))
+            .having((error) => error.message, 'message', contains('pending')),
+      ),
+    );
+    state.dispose();
+  });
+
+  test('bulk schedule ignores a no-show in the same time slot', () async {
+    final firestore = FakeFirebaseFirestore();
+    final state = _state(firestore)
+      ..currentGymId = 'gym-1'
+      ..currentRole = UserRole.coach
+      ..currentCoachId = 'coach-1'
+      ..isLoggedIn = true;
+    final client = _client();
+    state.clients.add(client);
+    await firestore.collection('clients').doc(client.id).set({
+      'gymId': 'gym-1',
+      'status': 'active',
+      'assignedCoachId': 'coach-1',
+      'sessionsRemaining': 6,
+    });
+
+    final date = DateTime(2026, 12, 7, 10);
+    final noShow = sessionToDocument(
+      _session(id: 'no-show', date: date, startTime: '10:00'),
+      'gym-1',
+    );
+    await firestore.collection('schedules').doc(noShow.id).set({
+      ...noShow.toMap(),
+      'status': 'no_show',
+      'appStatus': 'no_show',
+    });
+
+    await state.addBulkSessions([
+      _session(id: 'requested', date: date, startTime: '10:00'),
+    ]);
+    expect(
+      (await firestore.collection('schedules').doc('requested').get()).exists,
+      isTrue,
+    );
+    state.dispose();
+  });
+
+  test('bulk save rejects fresh IDs at identical and overlapping times',
+      () async {
+    final firestore = FakeFirebaseFirestore();
+    final state = _state(firestore)
+      ..currentGymId = 'gym-1'
+      ..currentRole = UserRole.coach
+      ..currentCoachId = 'coach-1'
+      ..isLoggedIn = true;
+    final client = _client();
+    state.clients.add(client);
+    await firestore.collection('clients').doc(client.id).set({
+      'gymId': 'gym-1',
+      'status': 'active',
+      'assignedCoachId': 'coach-1',
+      'sessionsRemaining': 6,
+    });
+
+    final date = DateTime(2026, 12, 7, 10);
+    final firstSave = _session(
+      id: 'first-save',
+      date: date,
+      startTime: '10:00',
+    );
+    await state.addBulkSessions([firstSave]);
+    expect((await firestore.collection('schedules').get()).docs, hasLength(1));
+
+    final identicalRetry = _session(
+      id: 'identical-retry',
+      date: date,
+      startTime: '10:00',
+    );
+    await expectLater(
+      state.addBulkSessions([identicalRetry]),
+      throwsA(isA<StateError>()),
+    );
+    expect((await firestore.collection('schedules').get()).docs, hasLength(1));
+    expect(
+      (await firestore.collection('schedules').doc(identicalRetry.id).get())
+          .exists,
+      isFalse,
+    );
+
+    final overlappingRetry = _session(
+      id: 'overlapping-retry',
+      date: date,
+      startTime: '10:15',
+    );
+    await expectLater(
+      state.addBulkSessions([overlappingRetry]),
+      throwsA(isA<StateError>()),
+    );
+    expect((await firestore.collection('schedules').get()).docs, hasLength(1));
+    expect(
+      (await firestore.collection('schedules').doc(overlappingRetry.id).get())
+          .exists,
+      isFalse,
     );
     state.dispose();
   });
@@ -247,6 +391,68 @@ void main() {
     expect(find.text('Start'), findsNothing);
     state.dispose();
   });
+
+  testWidgets('bulk save reports the first saved date to the schedule',
+      (tester) async {
+    final firestore = FakeFirebaseFirestore();
+    final state = _state(firestore)
+      ..currentGymId = 'gym-1'
+      ..currentRole = UserRole.coach
+      ..currentCoachId = 'coach-1'
+      ..isLoggedIn = true;
+    final client = _client();
+    state.clients.add(client);
+    await firestore.collection('clients').doc(client.id).set({
+      'gymId': 'gym-1',
+      'status': 'active',
+      'assignedCoachId': 'coach-1',
+      'sessionsRemaining': 6,
+    });
+
+    DateTime? selectedDate;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: BulkScheduleEditor(
+          state: state,
+          onSaved: (date) => selectedDate = date,
+        ),
+      ),
+    ));
+    final today = DateTime.now();
+    final tomorrow = DateTime(today.year, today.month, today.day + 1);
+    final todayLabel = MaterialLocalizations.of(tester.element(
+      find.byType(BulkScheduleEditor),
+    )).formatMediumDate(DateTime(today.year, today.month, today.day));
+    await tester.tap(find.widgetWithText(OutlinedButton, todayLabel));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('${tomorrow.day}').last);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Preview sessions'));
+    await tester.tap(find.text('Preview sessions'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save all sessions'));
+    await tester.tap(find.text('Save all sessions'));
+    for (var attempt = 0; selectedDate == null && attempt < 60; attempt++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(selectedDate?.year, tomorrow.year);
+    expect(selectedDate?.month, tomorrow.month);
+    expect(selectedDate?.day, tomorrow.day);
+    expect(
+      (await firestore.collection('schedules').get()).docs,
+      hasLength(6),
+    );
+    expect(
+      find.textContaining(
+        'sessions scheduled, ${formatScheduleDate(tomorrow)} -',
+      ),
+      findsOneWidget,
+    );
+    state.dispose();
+  });
 }
 
 AtlasState _state(FakeFirebaseFirestore firestore) => AtlasState(
@@ -288,8 +494,14 @@ Client _client({List<Exercise>? exercises}) => Client(
       coachId: 'coach-1',
     );
 
-CoachingSession _session({int targetSets = 3}) => CoachingSession(
-      id: 'session-1',
+CoachingSession _session({
+  int targetSets = 3,
+  String id = 'session-1',
+  DateTime? date,
+  String startTime = '12:00',
+}) =>
+    CoachingSession(
+      id: id,
       clientId: 'client-1',
       clientName: 'Jordan Client',
       coachId: 'coach-1',
@@ -303,7 +515,7 @@ CoachingSession _session({int targetSets = 3}) => CoachingSession(
           targetReps: '8',
         ),
       ],
-      date: DateTime.now(),
-      startTime: '12:00',
+      date: date ?? DateTime.now(),
+      startTime: startTime,
       durationMinutes: 45,
     );

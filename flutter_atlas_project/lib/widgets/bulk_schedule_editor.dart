@@ -7,12 +7,14 @@ import '../theme/app_theme.dart';
 import '../utils/bulk_schedule.dart';
 import '../utils/bulk_schedule_workouts.dart';
 import '../utils/firebase_error_mapper.dart';
+import '../utils/schedule_ux.dart';
 import 'apple_button.dart';
 
 class BulkScheduleEditor extends StatefulWidget {
-  const BulkScheduleEditor({super.key, required this.state});
+  const BulkScheduleEditor({super.key, required this.state, this.onSaved});
 
   final AtlasState state;
+  final ValueChanged<DateTime>? onSaved;
 
   @override
   State<BulkScheduleEditor> createState() => _BulkScheduleEditorState();
@@ -360,8 +362,16 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
     try {
       await widget.state.addBulkSessions(_buildSessions());
       if (!mounted) return;
+      final savedDates = _drafts!.map((draft) => draft.startAt).toList()
+        ..sort();
+      widget.onSaved?.call(savedDates.first);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${_drafts!.length} sessions scheduled.')),
+        SnackBar(
+          content: Text(
+            '${_drafts!.length} sessions scheduled, '
+            '${formatScheduleDateRange(savedDates.first, savedDates.last)}.',
+          ),
+        ),
       );
       Navigator.pop(context);
     } catch (error, stack) {

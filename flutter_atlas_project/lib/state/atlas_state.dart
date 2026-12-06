@@ -24,6 +24,7 @@ import '../models/gym_account.dart';
 import '../models/subscription_payment.dart';
 import '../utils/firebase_error_mapper.dart';
 import '../utils/bulk_schedule.dart';
+import '../utils/schedule_ux.dart';
 import '../utils/validators.dart';
 
 part 'atlas_state_core.dart';

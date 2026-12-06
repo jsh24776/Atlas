@@ -71,7 +71,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     }
     showAppleModalSheet(
       context: context,
-      builder: (_) => BulkScheduleEditor(state: widget.state),
+      builder: (_) => BulkScheduleEditor(
+        state: widget.state,
+        onSaved: (date) {
+          if (mounted) setState(() => _selectedDate = date);
+        },
+      ),
     );
   }
 
@@ -88,7 +93,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     }
     showAppleModalSheet(
       context: context,
-      builder: (_) => ShiftSessionsEditor(state: widget.state),
+      builder: (_) => ShiftSessionsEditor(
+        state: widget.state,
+        onSaved: (date) {
+          if (mounted) setState(() => _selectedDate = date);
+        },
+      ),
     );
   }
 
