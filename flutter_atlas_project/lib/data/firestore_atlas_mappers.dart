@@ -273,7 +273,7 @@ AtlasWorkoutProgramDocument workoutToDocument(
       id: workout.id,
       gymId: gymId,
       coachId: coachId,
-      clientId: '',
+      clientId: workout.clientId,
       name: workout.title,
       exercises: workout.exercises.map(exerciseToDocument).toList(),
       appData: {
@@ -282,6 +282,8 @@ AtlasWorkoutProgramDocument workoutToDocument(
         'durationMinutes': workout.durationMinutes,
         'difficulty': workout.difficulty,
         'isTemplate': true,
+        'sourceTemplateId': workout.sourceTemplateId,
+        'sourceProgramId': workout.sourceProgramId,
       },
     );
 
@@ -298,6 +300,10 @@ WorkoutTemplate workoutFromDocument(AtlasWorkoutProgramDocument workout) =>
       durationMinutes: workout.appData['durationMinutes'] as int? ?? 50,
       difficulty: workout.appData['difficulty'] as String? ?? 'Intermediate',
       exercises: workout.exercises.map(exerciseFromDocument).toList(),
+      coachId: workout.coachId,
+      clientId: workout.clientId,
+      sourceTemplateId: workout.appData['sourceTemplateId'] as String?,
+      sourceProgramId: workout.appData['sourceProgramId'] as String?,
     );
 
 AtlasScheduleDocument sessionToDocument(CoachingSession session, String gymId) {
