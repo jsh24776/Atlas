@@ -370,6 +370,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                         MaterialPageRoute(
                                           builder: (_) => SessionSummaryScreen(
                                             session: session,
+                                            isKg: widget.state.isKg,
                                           ),
                                         ),
                                       );

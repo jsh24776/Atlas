@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../models/atlas_models.dart';
 import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
+import '../utils/weight_units.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/apple_segmented_control.dart';
 import '../widgets/inset_grouped_list.dart';
@@ -220,7 +221,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                                       .copyWith(fontSize: 20.0)),
                               const SizedBox(height: 2.0),
                               Text(
-                                '${widget.client.level} · ${widget.client.age} yrs · ${widget.client.weightKg} kg',
+                                '${widget.client.level} · ${widget.client.age} yrs · ${WeightUnits.format(widget.client.weightKg, isKg: widget.state.isKg)} ${WeightUnits.label(widget.state.isKg)}',
                                 style: AppTypography.footnote.copyWith(
                                   color: isDark
                                       ? AppColors.darkSecondaryText
@@ -445,7 +446,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                           ),
                           child: Text(
                             e.targetWeightKg > 0
-                                ? '${e.targetWeightKg}kg'
+                                ? '${WeightUnits.format(e.targetWeightKg, isKg: widget.state.isKg)} ${WeightUnits.label(widget.state.isKg)}'
                                 : 'BW',
                             style: AppTypography.tabularDataSmall,
                           ),
@@ -488,7 +489,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                                   style: AppTypography.headline
                                       .copyWith(fontSize: 15.0)),
                               Text(
-                                '${widget.client.weightKg} kg',
+                                '${WeightUnits.format(widget.client.weightKg, isKg: widget.state.isKg)} ${WeightUnits.label(widget.state.isKg)}',
                                 style: AppTypography.tabularDataMedium,
                               ),
                             ],
@@ -513,7 +514,8 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                           title: Text(
                               '${log.date.month}/${log.date.day}/${log.date.year}',
                               style: AppTypography.body),
-                          trailing: Text('${log.weightKg} kg',
+                          trailing: Text(
+                              '${WeightUnits.format(log.weightKg, isKg: widget.state.isKg)} ${WeightUnits.label(widget.state.isKg)}',
                               style: AppTypography.tabularDataSmall),
                         );
                       }).toList(),

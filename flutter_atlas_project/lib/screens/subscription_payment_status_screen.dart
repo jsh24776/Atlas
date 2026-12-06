@@ -4,6 +4,7 @@ import '../data/subscription_plan.dart';
 import '../models/gym_account.dart';
 import '../models/subscription_payment.dart';
 import '../theme/app_theme.dart';
+import '../utils/peso_formatter.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/inset_grouped_list.dart';
 
@@ -91,7 +92,7 @@ class SubscriptionPaymentStatusScreen extends StatelessWidget {
               const SizedBox(height: 10),
               _StatusDetail(
                 label: 'Amount',
-                value: '₱${payment.amount} (demo)',
+                value: '${PesoFormatter.format(payment.amount)} (demo)',
               ),
               const SizedBox(height: 10),
               _StatusDetail(label: 'Method', value: _methodLabel),

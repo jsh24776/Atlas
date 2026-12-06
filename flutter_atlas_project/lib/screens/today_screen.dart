@@ -53,15 +53,44 @@ class _TodayScreenState extends State<TodayScreen> {
     }
   }
 
+  DateTime _sessionStartAt(CoachingSession session) {
+    final timeParts = session.startTime.split(':');
+    final hour = int.tryParse(timeParts.first) ?? session.date.hour;
+    final minute = timeParts.length > 1 ? int.tryParse(timeParts[1]) ?? 0 : 0;
+    return DateTime(
+      session.date.year,
+      session.date.month,
+      session.date.day,
+      hour.clamp(0, 23).toInt(),
+      minute.clamp(0, 59).toInt(),
+    );
+  }
+
+  String _relativeStartLabel(CoachingSession session, DateTime now) {
+    final difference = _sessionStartAt(session).difference(now);
+    if (difference.inSeconds >= 0) {
+      if (difference.inSeconds < 60) return 'Starts now';
+      return 'Starts in ${(difference.inSeconds / 60).ceil()}m';
+    }
+    if (difference.inSeconds > -60) return 'Started just now';
+    return 'Started ${difference.inMinutes.abs()}m ago';
+  }
+
+  String _greeting(int hour) {
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final todaySessions = widget.state.sessions.where((s) {
-      return s.date.year == _selectedDay.year &&
-          s.date.month == _selectedDay.month &&
-          s.date.day == _selectedDay.day;
+      return DateUtils.isSameDay(s.date, _selectedDay);
     }).toList()
       ..sort((a, b) => a.startTime.compareTo(b.startTime));
+    final now = DateTime.now();
+    final isSelectedDayToday = DateUtils.isSameDay(_selectedDay, now);
 
     final totalScheduled = todaySessions.length;
     final completedCount =
@@ -97,7 +126,9 @@ class _TodayScreenState extends State<TodayScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'FRIDAY, OCTOBER 24',
+                      MaterialLocalizations.of(context)
+                          .formatFullDate(_selectedDay)
+                          .toUpperCase(),
                       style: AppTypography.caption.copyWith(
                         color: isDark
                             ? AppColors.darkSecondaryText
@@ -108,7 +139,10 @@ class _TodayScreenState extends State<TodayScreen> {
                     ),
                     const SizedBox(height: 2.0),
                     Text(
-                      'Today',
+                      isSelectedDayToday
+                          ? 'Today'
+                          : MaterialLocalizations.of(context)
+                              .formatMediumDate(_selectedDay),
                       style: AppTypography.largeTitle.copyWith(
                         color: isDark
                             ? AppColors.darkPrimaryText
@@ -116,7 +150,7 @@ class _TodayScreenState extends State<TodayScreen> {
                       ),
                     ),
                     Text(
-                      'Good morning, ${widget.state.coachName.split(' ').first}.',
+                      '${_greeting(now.hour)}, ${widget.state.coachName.split(' ').first}.',
                       style: AppTypography.subhead.copyWith(
                         color: isDark
                             ? AppColors.darkSecondaryText
@@ -146,14 +180,16 @@ class _TodayScreenState extends State<TodayScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: List.generate(7, (index) {
-                    final monday = DateTime.now()
-                        .subtract(Duration(days: (DateTime.now().weekday - 1)));
+                    final today = DateTime(now.year, now.month, now.day);
+                    final monday =
+                        today.subtract(Duration(days: today.weekday - 1));
                     final dayDate = monday.add(Duration(days: index));
-                    final isSelected = dayDate.day == _selectedDay.day;
+                    final isSelected =
+                        DateUtils.isSameDay(dayDate, _selectedDay);
                     final letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
                     final hasSessions = widget.state.sessions.any(
                       (s) =>
-                          s.date.day == dayDate.day &&
+                          DateUtils.isSameDay(s.date, dayDate) &&
                           s.status != SessionStatus.cancelled,
                     );
 
@@ -549,7 +585,8 @@ class _TodayScreenState extends State<TodayScreen> {
                                         ? 'Cancelled'
                                         : isInProgress
                                             ? 'Live · In Progress'
-                                            : 'Starts in 45m',
+                                            : _relativeStartLabel(
+                                                session, DateTime.now()),
                                 style: AppTypography.caption.copyWith(
                                   color: isInProgress
                                       ? AppColors.successGreen
@@ -587,6 +624,7 @@ class _TodayScreenState extends State<TodayScreen> {
                                   MaterialPageRoute(
                                     builder: (_) => SessionSummaryScreen(
                                       session: session,
+                                      isKg: widget.state.isKg,
                                     ),
                                   ),
                                 );

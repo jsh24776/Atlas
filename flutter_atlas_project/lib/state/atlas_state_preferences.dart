@@ -13,13 +13,19 @@ mixin _AtlasStatePreferences on _AtlasStateCore {
   }
 
   // --- Preferences ---
-  void toggleTheme(ThemeMode mode) {
+  Future<void> toggleTheme(ThemeMode mode) async {
+    await _persistAppearancePreferences(themeMode: mode, isKg: isKg);
     themeMode = mode;
     notifyListeners();
   }
 
-  void toggleUnits() {
-    isKg = !isKg;
+  Future<void> toggleUnits() async {
+    final updatedIsKg = !isKg;
+    await _persistAppearancePreferences(
+      themeMode: themeMode,
+      isKg: updatedIsKg,
+    );
+    isKg = updatedIsKg;
     notifyListeners();
   }
 }

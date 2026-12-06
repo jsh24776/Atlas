@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import '../data/appearance_storage.dart';
 import '../firebase_firestore.dart';
 import '../data/firestore_atlas_mappers.dart';
 import '../data/repositories/client_progress_repository.dart';

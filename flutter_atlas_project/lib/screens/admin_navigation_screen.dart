@@ -33,6 +33,19 @@ class _AdminNavigationScreenState extends State<AdminNavigationScreen> {
     }
   }
 
+  void _showThemeError(
+    ScaffoldMessengerState messenger,
+    Object error,
+    StackTrace stack,
+  ) {
+    if (!mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(FirebaseErrorMapper.map(error, stackTrace: stack)),
+      ),
+    );
+  }
+
   Future<void> _showAdminProfileDialog() async {
     final profile = widget.state.currentUserDocument;
     if (profile == null) return;
@@ -185,10 +198,20 @@ class _AdminNavigationScreenState extends State<AdminNavigationScreen> {
                         : Icons.dark_mode_outlined,
                     size: 20,
                   ),
-                  onPressed: () {
+                  onPressed: () async {
                     HapticFeedback.selectionClick();
-                    widget.state
-                        .toggleTheme(isDark ? ThemeMode.light : ThemeMode.dark);
+                    final messenger = ScaffoldMessenger.of(context);
+                    try {
+                      await widget.state.toggleTheme(
+                        isDark ? ThemeMode.light : ThemeMode.dark,
+                      );
+                    } on StateError catch (error, stack) {
+                      _showThemeError(messenger, error, stack);
+                    } on PlatformException catch (error, stack) {
+                      _showThemeError(messenger, error, stack);
+                    } on MissingPluginException catch (error, stack) {
+                      _showThemeError(messenger, error, stack);
+                    }
                   },
                 ),
                 IconButton(

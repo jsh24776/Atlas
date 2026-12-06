@@ -2,9 +2,13 @@
 
 Apple-style, high-contrast monochrome fitness coaching command center for strength coaches and personal trainers.
 
+Atlas uses Firebase Authentication and Cloud Firestore. Firestore local
+persistence supports cached data, but cloud-backed features require a network
+connection; the app is not 100% offline.
+
 ## Project Structure
 - `lib/models/atlas_models.dart`: Client, CoachingSession, Exercise, WeightLog models.
-- `lib/state/atlas_state.dart`: Pure ChangeNotifier state management (100% offline, no third-party package dependencies).
+- `lib/state/atlas_state.dart` and its feature files: ChangeNotifier state backed by Firebase repositories.
 - `lib/theme/app_theme.dart`: Apple design system, strict monochrome palette (#000000, #1C1C1E, #2C2C2E, #FFFFFF, #F2F2F7, #E5E5EA), soft green (#30D158), continuous squircle borders, and type scale.
 - `lib/widgets/`: ApplePillButton (scale 0.97 + haptics), InsetGroupedList (iOS Settings style), AppleFrostedBottomBar (BackdropFilter blur), AppleSegmentedControl, and AppleBottomSheet.
 - `lib/screens/`:

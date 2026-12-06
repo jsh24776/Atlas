@@ -5,6 +5,7 @@ import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
 import '../utils/firebase_error_mapper.dart';
+import '../utils/weight_units.dart';
 import '../utils/validators.dart';
 
 class AdminClientsScreen extends StatefulWidget {
@@ -43,7 +44,11 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
     var isSaving = false;
     final nameCtrl = TextEditingController(text: client.name);
     final ageCtrl = TextEditingController(text: '${client.age}');
-    final weightCtrl = TextEditingController(text: '${client.weightKg}');
+    final initialWeightText = WeightUnits.formatInput(
+      client.weightKg,
+      isKg: widget.state.isKg,
+    );
+    final weightCtrl = TextEditingController(text: initialWeightText);
     final phoneCtrl = TextEditingController(text: client.phone);
     final emailCtrl = TextEditingController(text: client.email);
     final goalCtrl = TextEditingController(text: client.goal);
@@ -97,7 +102,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                     ),
                     const SizedBox(height: 10),
                     _buildInput(
-                      'Weight (kg)',
+                      'Weight (${WeightUnits.label(widget.state.isKg)})',
                       weightCtrl,
                       Icons.monitor_weight_outlined,
                       isDark,
@@ -171,6 +176,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                                   age == null ||
                                   age < 0 ||
                                   weight == null ||
+                                  !weight.isFinite ||
                                   weight < 0) {
                                 ScaffoldMessenger.of(ctx).showSnackBar(
                                   const SnackBar(
@@ -181,10 +187,17 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                                 );
                                 return;
                               }
+                              final weightKg =
+                                  WeightUnits.parseInputToKilograms(
+                                weightCtrl.text,
+                                isKg: widget.state.isKg,
+                                unchangedOriginalKilograms: client.weightKg,
+                                initialInput: initialWeightText,
+                              );
                               final updated = client.copyWith(
                                 name: nameCtrl.text.trim(),
                                 age: age,
-                                weightKg: weight,
+                                weightKg: weightKg,
                                 level: selectedLevel,
                                 email: emailCtrl.text.trim(),
                                 phone: phoneCtrl.text.trim(),
@@ -509,7 +522,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                     ),
                     const SizedBox(height: 10),
                     _buildInput(
-                      'Weight (kg)',
+                      'Weight (${WeightUnits.label(widget.state.isKg)})',
                       weightCtrl,
                       Icons.monitor_weight_outlined,
                       isDark,
@@ -653,6 +666,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                                   age == null ||
                                   age < 0 ||
                                   weight == null ||
+                                  !weight.isFinite ||
                                   weight < 0) {
                                 ScaffoldMessenger.of(ctx).showSnackBar(
                                   const SnackBar(
@@ -674,11 +688,15 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                                 );
                                 return;
                               }
+                              final weightKg = WeightUnits.toKilograms(
+                                weight,
+                                isKg: widget.state.isKg,
+                              );
                               final newClient = Client(
                                 id: 'client_${DateTime.now().microsecondsSinceEpoch}',
                                 name: nameCtrl.text.trim(),
                                 age: age,
-                                weightKg: weight,
+                                weightKg: weightKg,
                                 level: 'Beginner',
                                 goal: goalCtrl.text.trim().isEmpty
                                     ? 'General Fitness'
@@ -691,7 +709,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                                     : [
                                         WeightLog(
                                             date: DateTime.now(),
-                                            weightKg: weight)
+                                            weightKg: weightKg)
                                       ],
                                 pastWorkouts: const [],
                                 assignedExercises: const [],

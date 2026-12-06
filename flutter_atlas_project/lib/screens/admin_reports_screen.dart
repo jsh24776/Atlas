@@ -1,17 +1,90 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
+import '../data/gym_performance_csv.dart';
 import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
+import '../utils/peso_formatter.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/inset_grouped_list.dart';
 
-class AdminReportsScreen extends StatelessWidget {
+class AdminReportsScreen extends StatefulWidget {
   final AtlasState state;
 
   const AdminReportsScreen({super.key, required this.state});
 
   @override
+  State<AdminReportsScreen> createState() => _AdminReportsScreenState();
+}
+
+class _AdminReportsScreenState extends State<AdminReportsScreen> {
+  bool _isExporting = false;
+
+  Future<void> _exportReport() async {
+    if (_isExporting) return;
+    setState(() => _isExporting = true);
+    File? file;
+    try {
+      file = await GymPerformanceCsvExporter().export(widget.state);
+      final result = await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path)],
+          fileNameOverrides: [file.uri.pathSegments.last],
+          subject: 'ATLAS Gym Performance Summary',
+        ),
+      );
+      if (!mounted) return;
+      final message = switch (result.status) {
+        ShareResultStatus.unavailable =>
+          'CSV saved to ${file.path}. System sharing is unavailable.',
+        ShareResultStatus.dismissed =>
+          'CSV saved to ${file.path}. The share sheet was closed.',
+        ShareResultStatus.success => 'CSV saved to ${file.path}.',
+      };
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } on FileSystemException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not export CSV: ${error.message}')),
+      );
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      final message = file == null
+          ? 'Could not open the CSV share sheet: ${error.message ?? error.code}'
+          : 'CSV saved to ${file.path}, but the share sheet failed: ${error.message ?? error.code}';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } on MissingPluginException catch (error) {
+      if (!mounted) return;
+      final message = file == null
+          ? 'Could not open the CSV share sheet: ${error.message}'
+          : 'CSV saved to ${file.path}, but sharing is unavailable: ${error.message}';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } on FormatException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not share the CSV: ${error.message}')),
+      );
+    } on StateError catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not export CSV: ${error.message}')),
+      );
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final marginPercentage = state.totalRecordedRevenue > 0
         ? (state.gymRevenueShare / state.totalRecordedRevenue) * 100.0
@@ -89,12 +162,12 @@ class AdminReportsScreen extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Gross Collected: ₱${state.totalRecordedRevenue.toStringAsFixed(0)}',
+                      'Gross Collected: ${PesoFormatter.format(state.totalRecordedRevenue)}',
                       style: TextStyle(
                           fontSize: 12, color: AppTheme.secondaryText(isDark)),
                     ),
                     Text(
-                      'Coaches Paid: ₱${state.paidCommissions.toStringAsFixed(0)}',
+                      'Coaches Paid: ${PesoFormatter.format(state.paidCommissions)}',
                       style: TextStyle(
                           fontSize: 12, color: AppTheme.secondaryText(isDark)),
                     ),
@@ -167,7 +240,7 @@ class AdminReportsScreen extends StatelessWidget {
                   subtitle:
                       '$clientCount active clients · $sessionCount sessions conducted',
                   trailing: Text(
-                    '₱${coachEarnings.toStringAsFixed(0)}',
+                    PesoFormatter.format(coachEarnings),
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
@@ -247,19 +320,17 @@ class AdminReportsScreen extends StatelessWidget {
 
           // Export / Share Button
           AppleButton(
-            label: 'Export Gym Performance Summary',
+            label: _isExporting
+                ? 'Preparing CSV…'
+                : 'Export Gym Performance Summary',
             isOutlined: true,
             isFullWidth: true,
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                      'Financial & Performance report exported to CSV / PDF.'),
-                  duration: Duration(seconds: 2),
-                ),
-              );
-            },
+            onPressed: _isExporting
+                ? null
+                : () {
+                    HapticFeedback.selectionClick();
+                    _exportReport();
+                  },
           ),
           const SizedBox(height: 20),
         ],
@@ -281,7 +352,7 @@ class AdminReportsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              '₱${amount.toStringAsFixed(0)}',
+              PesoFormatter.format(amount),
               style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w800,

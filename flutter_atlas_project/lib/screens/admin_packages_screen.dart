@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/inset_grouped_list.dart';
 import '../utils/firebase_error_mapper.dart';
+import '../utils/peso_formatter.dart';
 
 class AdminPackagesScreen extends StatefulWidget {
   final AtlasState state;
@@ -275,7 +276,7 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
                         .map((p) => DropdownMenuItem(
                             value: p.id,
                             child: Text(
-                                '${p.title} (₱${p.price.toStringAsFixed(0)})')))
+                                '${p.title} (${PesoFormatter.format(p.price)})')))
                         .toList(),
                     onChanged: (val) =>
                         setSheetState(() => selectedPackageId = val!),
@@ -325,7 +326,7 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
                   const SizedBox(height: 20),
                   AppleButton(
                     label:
-                        'Complete Sale (₱${currentPackage.price.toStringAsFixed(0)})',
+                        'Complete Sale (${PesoFormatter.format(currentPackage.price)})',
                     isFullWidth: true,
                     onPressed: isSaving
                         ? null
@@ -505,7 +506,7 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${pkg.totalSessions} Sessions · ₱${pkg.pricePerSession.toStringAsFixed(1)} / session',
+                                '${pkg.totalSessions} Sessions · ${PesoFormatter.format(pkg.pricePerSession)} / session',
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
@@ -522,7 +523,7 @@ class _AdminPackagesScreenState extends State<AdminPackagesScreen> {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              '₱${pkg.price.toStringAsFixed(0)}',
+                              PesoFormatter.format(pkg.price),
                               style: const TextStyle(
                                 fontSize: 20,
                                 fontWeight: FontWeight.w900,

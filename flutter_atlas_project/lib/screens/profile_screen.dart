@@ -10,6 +10,7 @@ import '../widgets/coach_avatar_image.dart';
 import '../widgets/inset_grouped_list.dart';
 import '../utils/validators.dart';
 import '../utils/firebase_error_mapper.dart';
+import '../utils/peso_formatter.dart';
 import 'change_password_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -69,6 +70,47 @@ class ProfileScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  void _showAppearanceError(
+    ScaffoldMessengerState messenger,
+    Object error,
+    StackTrace stack,
+  ) {
+    if (!messenger.mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          FirebaseErrorMapper.map(error, stackTrace: stack),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _toggleTheme(BuildContext context, ThemeMode mode) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await state.toggleTheme(mode);
+    } on StateError catch (error, stack) {
+      _showAppearanceError(messenger, error, stack);
+    } on PlatformException catch (error, stack) {
+      _showAppearanceError(messenger, error, stack);
+    } on MissingPluginException catch (error, stack) {
+      _showAppearanceError(messenger, error, stack);
+    }
+  }
+
+  Future<void> _toggleUnits(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await state.toggleUnits();
+    } on StateError catch (error, stack) {
+      _showAppearanceError(messenger, error, stack);
+    } on PlatformException catch (error, stack) {
+      _showAppearanceError(messenger, error, stack);
+    } on MissingPluginException catch (error, stack) {
+      _showAppearanceError(messenger, error, stack);
+    }
   }
 
   void _showEditProfileSheet(BuildContext context) {
@@ -696,7 +738,7 @@ class ProfileScreen extends StatelessWidget {
                   ListTile(
                     title: const Text('Total Recorded Earnings'),
                     trailing: Text(
-                      '₱${state.currentCoachTotalEarned.toStringAsFixed(0)}',
+                      PesoFormatter.format(state.currentCoachTotalEarned),
                       style: AppTypography.headline.copyWith(
                         color: AppColors.successGreen,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -706,7 +748,7 @@ class ProfileScreen extends StatelessWidget {
                   ListTile(
                     title: const Text('Pending Payout Authorization'),
                     trailing: Text(
-                      '₱${state.currentCoachPendingPayout.toStringAsFixed(0)}',
+                      PesoFormatter.format(state.currentCoachPendingPayout),
                       style: AppTypography.headline.copyWith(
                         color: state.currentCoachPendingPayout > 0
                             ? Colors.orange
@@ -721,7 +763,7 @@ class ProfileScreen extends StatelessWidget {
                       state.activeCoach.commissionType ==
                               CommissionType.percentage
                           ? '${(state.activeCoach.commissionRate * 100).toStringAsFixed(0)}% per session'
-                          : '₱${state.activeCoach.commissionRate.toStringAsFixed(0)} fixed / session',
+                          : '${PesoFormatter.format(state.activeCoach.commissionRate)} fixed / session',
                       style: AppTypography.footnote.copyWith(
                         color: isDark
                             ? AppColors.darkSecondaryText
@@ -741,14 +783,16 @@ class ProfileScreen extends StatelessWidget {
                   SwitchListTile(
                     title: const Text('Dark Mode'),
                     value: isDark,
-                    onChanged: (val) => state
-                        .toggleTheme(val ? ThemeMode.dark : ThemeMode.light),
+                    onChanged: (val) => _toggleTheme(
+                      context,
+                      val ? ThemeMode.dark : ThemeMode.light,
+                    ),
                   ),
                   ListTile(
                     title: const Text('Weight Units'),
                     trailing: Text(state.isKg ? 'kg' : 'lb',
                         style: AppTypography.headline),
-                    onTap: state.toggleUnits,
+                    onTap: () => _toggleUnits(context),
                   ),
                   ListTile(
                     title: const Text('Certifications'),

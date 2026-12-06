@@ -19,6 +19,10 @@ Map<String, Object?> _exerciseData(Exercise exercise) => {
       'muscleGroup': exercise.muscleGroup,
       'targetWeightKg': exercise.targetWeightKg,
       'completedSets': exercise.completedSets,
+      if (exercise.hasRecordedSetResults)
+        'completedSetResults': exercise.completedSetResults
+            .map((result) => result.toJson())
+            .toList(),
     };
 
 FirestoreExercise exerciseToDocument(Exercise exercise) => FirestoreExercise(
@@ -39,6 +43,14 @@ Exercise exerciseFromDocument(FirestoreExercise exercise) => Exercise(
           (exercise.appData['targetWeightKg'] as num?)?.toDouble() ?? 80,
       restSeconds: exercise.restSeconds,
       completedSets: exercise.appData['completedSets'] as int? ?? 0,
+      completedSetResults:
+          (exercise.appData['completedSetResults'] as List<dynamic>?)
+                  ?.map((item) =>
+                      ExerciseSetResult.fromJson(item as Map<String, dynamic>))
+                  .toList() ??
+              const [],
+      hasRecordedSetResults:
+          exercise.appData.containsKey('completedSetResults'),
     );
 
 AtlasUserDocument coachToUserDocument({

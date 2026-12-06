@@ -7,6 +7,7 @@ import '../models/gym_account.dart';
 import '../models/subscription_payment.dart';
 import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
+import '../utils/peso_formatter.dart';
 import '../widgets/apple_button.dart';
 import '../widgets/inset_grouped_list.dart';
 import 'subscription_payment_portal_screen.dart';
@@ -486,7 +487,7 @@ class _PaymentHistoryRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Text('₱${payment.amount}'),
+        Text(PesoFormatter.format(payment.amount)),
       ],
     );
   }

@@ -10,6 +10,33 @@ enum PaymentStatus { paid, pending, partial, refunded }
 
 enum CommissionStatus { pending, approved, paid }
 
+class ExerciseSetResult {
+  final int reps;
+  final double weightKg;
+
+  ExerciseSetResult({required this.reps, required this.weightKg}) {
+    if (reps < 0 || !weightKg.isFinite || weightKg < 0) {
+      throw ArgumentError(
+        'Set results require nonnegative reps and a finite, nonnegative weight.',
+      );
+    }
+  }
+
+  Map<String, Object?> toJson() => {
+        'reps': reps,
+        'weightKg': weightKg,
+      };
+
+  factory ExerciseSetResult.fromJson(Map<String, dynamic> json) {
+    final reps = json['reps'];
+    final weightKg = json['weightKg'];
+    if (reps is! int || weightKg is! num) {
+      throw const FormatException('Invalid recorded exercise set.');
+    }
+    return ExerciseSetResult(reps: reps, weightKg: weightKg.toDouble());
+  }
+}
+
 class Exercise {
   final String id;
   final String name;
@@ -19,6 +46,8 @@ class Exercise {
   final double targetWeightKg;
   final int restSeconds; // Default 120s (2:00)
   int completedSets;
+  final List<ExerciseSetResult> completedSetResults;
+  final bool hasRecordedSetResults;
 
   Exercise({
     required this.id,
@@ -29,7 +58,10 @@ class Exercise {
     this.targetWeightKg = 80.0,
     this.restSeconds = 120,
     this.completedSets = 0,
-  });
+    List<ExerciseSetResult>? completedSetResults,
+    this.hasRecordedSetResults = false,
+  }) : completedSetResults =
+            List<ExerciseSetResult>.of(completedSetResults ?? const []);
 
   Exercise copyWith({
     String? id,
@@ -40,6 +72,8 @@ class Exercise {
     double? targetWeightKg,
     int? restSeconds,
     int? completedSets,
+    List<ExerciseSetResult>? completedSetResults,
+    bool? hasRecordedSetResults,
   }) {
     return Exercise(
       id: id ?? this.id,
@@ -50,6 +84,9 @@ class Exercise {
       targetWeightKg: targetWeightKg ?? this.targetWeightKg,
       restSeconds: restSeconds ?? this.restSeconds,
       completedSets: completedSets ?? this.completedSets,
+      completedSetResults: completedSetResults ?? this.completedSetResults,
+      hasRecordedSetResults:
+          hasRecordedSetResults ?? this.hasRecordedSetResults,
     );
   }
 
@@ -62,6 +99,9 @@ class Exercise {
         'targetWeightKg': targetWeightKg,
         'restSeconds': restSeconds,
         'completedSets': completedSets,
+        'completedSetResults':
+            completedSetResults.map((result) => result.toJson()).toList(),
+        'hasRecordedSetResults': hasRecordedSetResults,
       };
 
   factory Exercise.fromJson(Map<String, dynamic> json) => Exercise(
@@ -73,6 +113,13 @@ class Exercise {
         targetWeightKg: (json['targetWeightKg'] as num?)?.toDouble() ?? 80,
         restSeconds: json['restSeconds'] as int? ?? 120,
         completedSets: json['completedSets'] as int? ?? 0,
+        completedSetResults: (json['completedSetResults'] as List<dynamic>?)
+                ?.map((item) =>
+                    ExerciseSetResult.fromJson(item as Map<String, dynamic>))
+                .toList() ??
+            const [],
+        hasRecordedSetResults: json['hasRecordedSetResults'] as bool? ??
+            json.containsKey('completedSetResults'),
       );
 }
 
@@ -437,7 +484,12 @@ class CoachingSession {
     this.sessionValue = 85.0,
   });
 
-  CoachingSession copyWith({double? sessionValue}) => CoachingSession(
+  CoachingSession copyWith({
+    double? sessionValue,
+    SessionStatus? status,
+    List<Exercise>? workoutExercises,
+  }) =>
+      CoachingSession(
         id: id,
         clientId: clientId,
         clientName: clientName,
@@ -445,11 +497,11 @@ class CoachingSession {
         workoutType: workoutType,
         workoutProgramId: workoutProgramId,
         workoutProgramTitle: workoutProgramTitle,
-        workoutExercises: workoutExercises,
+        workoutExercises: workoutExercises ?? this.workoutExercises,
         date: date,
         startTime: startTime,
         durationMinutes: durationMinutes,
-        status: status,
+        status: status ?? this.status,
         location: location,
         notes: notes,
         sessionValue: sessionValue ?? this.sessionValue,
