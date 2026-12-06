@@ -286,6 +286,10 @@ mixin _AtlasStateSessions on _AtlasStateCore {
       final existingClientSchedules = await _firestore
           .collection('schedules')
           .where('gymId', isEqualTo: gymId)
+          // Coach schedule reads are restricted by Firestore rules to rows
+          // owned by the signed-in coach. Keep that constraint in the query
+          // so Firestore can prove the bulk-save preflight is authorized.
+          .where('coachId', isEqualTo: firstSession.coachId)
           .where('clientId', isEqualTo: firstSession.clientId)
           .get(const GetOptions(source: Source.server));
       final existingDocs = existingClientSchedules.docs;
