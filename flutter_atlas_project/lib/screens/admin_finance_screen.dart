@@ -106,26 +106,49 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
             ),
             child: Column(
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _buildBalanceColumn(
-                        'Collected Revenue',
-                        PesoFormatter.format(widget.state.totalRecordedRevenue),
-                        isDark ? Colors.white : Colors.black,
-                        isDark),
-                    _buildBalanceColumn(
-                        'Total Commissions',
-                        PesoFormatter.format(
-                            widget.state.totalCoachCommissions),
-                        isDark ? Colors.white : Colors.black,
-                        isDark),
-                    _buildBalanceColumn(
-                        'Net Gym Share',
-                        PesoFormatter.format(widget.state.gymRevenueShare),
-                        isDark ? Colors.white : Colors.black,
-                        isDark),
-                  ],
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    const spacing = 12.0;
+                    final columnCount = constraints.maxWidth < 500 ? 2 : 3;
+                    final columnWidth =
+                        (constraints.maxWidth - spacing * (columnCount - 1)) /
+                            columnCount;
+                    return Wrap(
+                      spacing: spacing,
+                      runSpacing: spacing,
+                      children: [
+                        SizedBox(
+                          width: columnWidth,
+                          child: _buildBalanceColumn(
+                            'Collected Revenue',
+                            PesoFormatter.format(
+                                widget.state.totalRecordedRevenue),
+                            isDark ? Colors.white : Colors.black,
+                            isDark,
+                          ),
+                        ),
+                        SizedBox(
+                          width: columnWidth,
+                          child: _buildBalanceColumn(
+                            'Total Commissions',
+                            PesoFormatter.format(
+                                widget.state.totalCoachCommissions),
+                            isDark ? Colors.white : Colors.black,
+                            isDark,
+                          ),
+                        ),
+                        SizedBox(
+                          width: columnWidth,
+                          child: _buildBalanceColumn(
+                            'Net Gym Share',
+                            PesoFormatter.format(widget.state.gymRevenueShare),
+                            isDark ? Colors.white : Colors.black,
+                            isDark,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
                 if (widget.state.pendingPayments > 0) ...[
                   const SizedBox(height: 12),
@@ -134,26 +157,43 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          Icon(Icons.warning_amber_rounded,
-                              size: 16, color: AppTheme.secondaryText(isDark)),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Outstanding Pending Invoices:',
-                            style: TextStyle(
-                                fontSize: 12,
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Icon(Icons.warning_amber_rounded,
+                                size: 16,
                                 color: AppTheme.secondaryText(isDark)),
-                          ),
-                        ],
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'Outstanding Pending Invoices:',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.secondaryText(isDark),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      Text(
-                        PesoFormatter.format(widget.state.pendingPayments),
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.secondaryText(isDark),
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            PesoFormatter.format(widget.state.pendingPayments),
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.secondaryText(isDark),
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -182,12 +222,16 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'COMMISSION APPROVAL QUEUE',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
-                      ),
+                Expanded(
+                  child: Text(
+                    'COMMISSION APPROVAL QUEUE',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.2,
+                        ),
+                  ),
                 ),
                 if (widget.state.pendingCommissions > 0)
                   GestureDetector(
@@ -246,46 +290,68 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  comm.coachName,
-                                  style: const TextStyle(
+                            Expanded(
+                              flex: 3,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    comm.coachName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
                                       fontSize: 15,
-                                      fontWeight: FontWeight.w700),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Client: ${comm.clientName}',
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppTheme.secondaryText(isDark)),
-                                ),
-                              ],
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                  PesoFormatter.format(comm.commissionAmount),
-                                  style: const TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w800,
-                                    fontFeatures: [
-                                      FontFeature.tabularFigures()
-                                    ],
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
-                                ),
-                                Text(
-                                  'Session: ${PesoFormatter.format(comm.sessionRevenue)}',
-                                  style: TextStyle(
-                                      fontSize: 11,
-                                      color: AppTheme.secondaryText(isDark)),
-                                ),
-                              ],
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Client: ${comm.clientName}',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppTheme.secondaryText(isDark),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              flex: 2,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerRight,
+                                    child: Text(
+                                      PesoFormatter.format(
+                                          comm.commissionAmount),
+                                      style: const TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures()
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerRight,
+                                    child: Text(
+                                      'Session: ${PesoFormatter.format(comm.sessionRevenue)}',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: AppTheme.secondaryText(isDark),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
@@ -530,16 +596,25 @@ class _AdminFinanceScreenState extends State<AdminFinanceScreen> {
       children: [
         Text(
           label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: 11, color: AppTheme.secondaryText(isDark)),
         ),
         const SizedBox(height: 4),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w900,
-            color: valueColor,
-            fontFeatures: const [FontFeature.tabularFigures()],
+        SizedBox(
+          width: double.infinity,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+                color: valueColor,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ),
         ),
       ],
