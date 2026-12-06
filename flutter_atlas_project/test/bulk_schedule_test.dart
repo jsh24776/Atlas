@@ -129,6 +129,73 @@ void main() {
   });
 
   group('bulk schedule save', () {
+    test('saves sessions without an attached workout', () async {
+      final firestore = FakeFirebaseFirestore();
+      final state = _state(firestore);
+      await _seedClient(firestore, remaining: 1);
+      final session = _session(
+        'unassigned-workout',
+        DateTime.now().add(const Duration(days: 1)),
+      );
+      final unassigned = CoachingSession(
+        id: session.id,
+        clientId: session.clientId,
+        clientName: session.clientName,
+        coachId: session.coachId,
+        workoutType: WorkoutType.fullBody,
+        date: session.date,
+        startTime: session.startTime,
+        durationMinutes: session.durationMinutes,
+        workoutExercises: const [],
+      );
+
+      await state.addBulkSessions([unassigned]);
+
+      final saved =
+          await firestore.collection('schedules').doc(unassigned.id).get();
+      expect(saved.data()?['sessionExercises'], isEmpty);
+      expect(saved.data()?['workoutProgramId'], isNull);
+      state.dispose();
+    });
+
+    test('saves each attached workout as a session snapshot', () async {
+      final firestore = FakeFirebaseFirestore();
+      final state = _state(firestore);
+      await _seedClient(firestore, remaining: 1);
+      final program = state.templates.single;
+      final base = _session(
+        'workout-snapshot',
+        DateTime.now().add(const Duration(days: 1)),
+      );
+      final session = CoachingSession(
+        id: base.id,
+        clientId: base.clientId,
+        clientName: base.clientName,
+        coachId: base.coachId,
+        workoutType: program.focus,
+        workoutProgramId: program.id,
+        workoutProgramTitle: program.title,
+        workoutExercises: [
+          for (final exercise in program.exercises)
+            exercise.copyWith(completedSets: 0),
+        ],
+        date: base.date,
+        startTime: base.startTime,
+        durationMinutes: program.durationMinutes,
+      );
+
+      await state.addBulkSessions([session]);
+      program.exercises.first.completedSets = 2;
+
+      final saved =
+          await firestore.collection('schedules').doc(session.id).get();
+      final savedExercises = saved.data()?['sessionExercises'] as List<dynamic>;
+      expect(saved.data()?['workoutProgramId'], program.id);
+      expect(saved.data()?['workoutProgramTitle'], program.title);
+      expect(savedExercises.single['completedSets'], 0);
+      state.dispose();
+    });
+
     test('saves all schedules with one atomic batch', () async {
       final firestore = FakeFirebaseFirestore();
       final state = _state(firestore);

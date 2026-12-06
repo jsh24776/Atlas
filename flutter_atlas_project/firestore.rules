@@ -345,7 +345,8 @@ service cloud.firestore {
               )
               && request.resource.data.status == 'scheduled');
 
-      allow update: if isGymAdmin(resource.data.gymId)
+      allow update: if (
+          isGymAdmin(resource.data.gymId)
           && request.resource.data.gymId == resource.data.gymId
           || (isGymCoach(resource.data.gymId)
               && resource.data.coachId == request.auth.uid
@@ -373,7 +374,12 @@ service cloud.firestore {
               && validCoachScheduleCompletion(
                   scheduleId,
                   resource.data.clientId
-              ));
+              ))
+          )
+          && !(resource.data.status in ['completed', 'cancelled']
+              && request.resource.data.diff(resource.data)
+                  .affectedKeys()
+                  .hasAny(['startAt', 'endAt']));
 
       allow delete: if isGymAdmin(resource.data.gymId)
           || (isGymCoach(resource.data.gymId)

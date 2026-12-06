@@ -2,6 +2,7 @@ part of 'atlas_state.dart';
 
 mixin _AtlasStateSessions on _AtlasStateCore {
   bool _bulkScheduleSaveInProgress = false;
+  bool _shiftSessionsSaveInProgress = false;
 
   // --- Coach Session Completion with Session Deduction & Commission Generation ---
   Future<void> completeSessionAndDeduct(
@@ -272,15 +273,13 @@ mixin _AtlasStateSessions on _AtlasStateCore {
           ? package.pricePerSession
           : 85.0;
       for (final session in requestedSessions) {
-        final hasSavedProgram = session.workoutProgramId != null &&
-            templates
-                .any((template) => template.id == session.workoutProgramId);
-        if ((session.workoutProgramId != null && !hasSavedProgram) ||
-            (!hasSavedProgram && (session.workoutExercises?.isEmpty ?? true))) {
+        if (session.workoutProgramId != null &&
+            (session.workoutExercises == null ||
+                session.workoutExercises!.isEmpty)) {
           throw ArgumentError.value(
             session.workoutProgramId,
             'workoutProgramId',
-            'Choose a saved workout or include exercises for each session.',
+            'A workout program attachment must include its session snapshot.',
           );
         }
       }
@@ -376,6 +375,186 @@ mixin _AtlasStateSessions on _AtlasStateCore {
       notifyListeners();
     } finally {
       _bulkScheduleSaveInProgress = false;
+    }
+  }
+
+  Future<void> shiftRemainingSessions({
+    required String clientId,
+    required Map<String, DateTime> startAtBySessionId,
+  }) async {
+    if (_shiftSessionsSaveInProgress) {
+      throw StateError('These sessions are already being shifted.');
+    }
+    if (!isLoggedIn ||
+        (currentRole != UserRole.admin && currentRole != UserRole.coach)) {
+      throw StateError('Sign in before shifting sessions.');
+    }
+    if (startAtBySessionId.isEmpty) {
+      throw ArgumentError('Choose at least one session to shift.');
+    }
+    if (startAtBySessionId.length > 500) {
+      throw StateError(
+        'Firestore can shift at most 500 sessions in one batch.',
+      );
+    }
+    final gymId = currentGymId;
+    if (gymId == null) {
+      throw StateError('The current gym could not be identified.');
+    }
+
+    _shiftSessionsSaveInProgress = true;
+    try {
+      final clientSnapshot = await _firestore
+          .collection('clients')
+          .doc(clientId)
+          .get(const GetOptions(source: Source.server));
+      final clientData = clientSnapshot.data();
+      final assignedCoachId = clientData?['assignedCoachId'];
+      if (clientData == null ||
+          clientData['gymId'] != gymId ||
+          clientData['status'] != 'active' ||
+          assignedCoachId is! String ||
+          (currentRole == UserRole.coach &&
+              assignedCoachId != currentCoachId)) {
+        throw StateError(
+          'This active client is no longer assigned to this coach.',
+        );
+      }
+
+      final clientSchedules = await _firestore
+          .collection('schedules')
+          .where('gymId', isEqualTo: gymId)
+          .where('clientId', isEqualTo: clientId)
+          .where('coachId', isEqualTo: assignedCoachId)
+          .get(const GetOptions(source: Source.server));
+      final remaining = clientSchedules.docs.where((document) {
+        final data = document.data();
+        final appStatus = data['appStatus'];
+        return data['coachId'] == assignedCoachId &&
+            data['status'] == 'scheduled' &&
+            (appStatus == null ||
+                appStatus == SessionStatus.pending.name ||
+                appStatus == SessionStatus.inProgress.name);
+      }).toList();
+      final remainingIds = remaining.map((document) => document.id).toSet();
+      if (remainingIds.length != startAtBySessionId.length ||
+          !remainingIds.containsAll(startAtBySessionId.keys)) {
+        throw StateError(
+          'The client’s remaining sessions changed. Refresh the preview and try again.',
+        );
+      }
+
+      final schedules = [
+        for (final document in remaining)
+          AtlasScheduleDocument.fromDoc(document),
+      ];
+      final endAtBySessionId = <String, DateTime>{};
+      for (final schedule in schedules) {
+        final startAt = startAtBySessionId[schedule.id]!;
+        final duration = schedule.endAt.difference(schedule.startAt);
+        if (duration <= Duration.zero) {
+          throw StateError(
+            'Session "${schedule.id}" has an invalid duration and cannot be shifted.',
+          );
+        }
+        if (startAt.isBefore(DateTime.now())) {
+          throw ArgumentError.value(
+            startAt,
+            'startAt',
+            'Sessions cannot be shifted into the past.',
+          );
+        }
+        endAtBySessionId[schedule.id] = startAt.add(duration);
+      }
+
+      final latestEndAt = endAtBySessionId.values.reduce(
+        (latest, endAt) => endAt.isAfter(latest) ? endAt : latest,
+      );
+      final existingCoachSchedules = await _schedulesRepository
+          .fetchForCoachBefore(gymId, assignedCoachId, latestEndAt);
+      for (final schedule in schedules) {
+        final startAt = startAtBySessionId[schedule.id]!;
+        final endAt = endAtBySessionId[schedule.id]!;
+        final hasConflict = existingCoachSchedules.any((existing) {
+          if (remainingIds.contains(existing.id) ||
+              existing.status == 'completed' ||
+              existing.status == 'cancelled' ||
+              existing.status == 'no_show' ||
+              existing.appData['appStatus'] == SessionStatus.completed.name ||
+              existing.appData['appStatus'] == SessionStatus.cancelled.name) {
+            return false;
+          }
+          return scheduleTimesOverlap(
+            startAt: startAt,
+            durationMinutes: endAt.difference(startAt).inMinutes,
+            otherStartAt: existing.startAt,
+            otherEndAt: existing.endAt,
+          );
+        });
+        if (hasConflict) {
+          throw StateError(
+            'A coach session now overlaps this shift. Refresh the preview and resolve the conflict.',
+          );
+        }
+      }
+      for (var index = 0; index < schedules.length; index++) {
+        final startAt = startAtBySessionId[schedules[index].id]!;
+        final endAt = endAtBySessionId[schedules[index].id]!;
+        for (var other = index + 1; other < schedules.length; other++) {
+          final otherStartAt = startAtBySessionId[schedules[other].id]!;
+          final otherEndAt = endAtBySessionId[schedules[other].id]!;
+          if (scheduleTimesOverlap(
+            startAt: startAt,
+            durationMinutes: endAt.difference(startAt).inMinutes,
+            otherStartAt: otherStartAt,
+            otherEndAt: otherEndAt,
+          )) {
+            throw StateError(
+              'Sessions in this shift overlap. Change the preview before saving.',
+            );
+          }
+        }
+      }
+
+      final batch = _firestore.batch();
+      for (final schedule in schedules) {
+        final startAt = startAtBySessionId[schedule.id]!;
+        batch.update(
+          _firestore.collection('schedules').doc(schedule.id),
+          {
+            'startAt': Timestamp.fromDate(startAt),
+            'endAt': Timestamp.fromDate(endAtBySessionId[schedule.id]!),
+          },
+        );
+      }
+      await batch.commit();
+
+      for (final entry in startAtBySessionId.entries) {
+        final index = sessions.indexWhere((session) => session.id == entry.key);
+        if (index == -1) continue;
+        final session = sessions[index];
+        sessions[index] = CoachingSession(
+          id: session.id,
+          clientId: session.clientId,
+          clientName: session.clientName,
+          coachId: session.coachId,
+          workoutType: session.workoutType,
+          workoutProgramId: session.workoutProgramId,
+          workoutProgramTitle: session.workoutProgramTitle,
+          workoutExercises: session.workoutExercises,
+          date: entry.value,
+          startTime:
+              '${entry.value.hour.toString().padLeft(2, '0')}:${entry.value.minute.toString().padLeft(2, '0')}',
+          durationMinutes: session.durationMinutes,
+          status: session.status,
+          location: session.location,
+          notes: session.notes,
+          sessionValue: session.sessionValue,
+        );
+      }
+      notifyListeners();
+    } finally {
+      _shiftSessionsSaveInProgress = false;
     }
   }
 }

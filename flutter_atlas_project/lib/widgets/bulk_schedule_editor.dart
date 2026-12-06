@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../data/atlas_workout_programs.dart';
 import '../models/atlas_models.dart';
 import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/bulk_schedule.dart';
+import '../utils/bulk_schedule_workouts.dart';
 import '../utils/firebase_error_mapper.dart';
 import 'apple_button.dart';
 
@@ -19,9 +21,9 @@ class BulkScheduleEditor extends StatefulWidget {
 class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
   final _countController = TextEditingController();
   late String _clientId;
-  late String _programId;
   late DateTime _startDate;
   late TimeOfDay _startTime;
+  String _selectedPlanKey = 'none';
   BulkScheduleMode _mode = BulkScheduleMode.restDays;
   final Set<int> _trainingDays = {
     DateTime.monday,
@@ -42,9 +44,35 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
   Client? get _selectedClient =>
       _clients.where((client) => client.id == _clientId).firstOrNull;
 
-  WorkoutTemplate? get _selectedProgram => widget.state.templates
-      .where((program) => program.id == _programId)
-      .firstOrNull;
+  List<WorkoutTemplate> get _availablePrograms {
+    final programs = <String, WorkoutTemplate>{
+      for (final template in atlasWorkoutTemplates()) template.id: template,
+    };
+    for (final template in widget.state.templates) {
+      programs.putIfAbsent(template.id, () => template);
+    }
+    return programs.values.toList();
+  }
+
+  List<WorkoutTemplate> get _assignmentSequence {
+    if (_selectedPlanKey == 'none') return const [];
+    if (_selectedPlanKey.startsWith('program:')) {
+      final id = _selectedPlanKey.substring('program:'.length);
+      return _availablePrograms.where((program) => program.id == id).toList();
+    }
+    if (_selectedPlanKey.startsWith('rotation:')) {
+      final id = _selectedPlanKey.substring('rotation:'.length);
+      final rotation = atlasWorkoutRotationPresets
+          .where((preset) => preset.id == id)
+          .firstOrNull;
+      if (rotation == null) return const [];
+      return [
+        for (final programId in rotation.programIds)
+          ..._availablePrograms.where((program) => program.id == programId),
+      ];
+    }
+    return const [];
+  }
 
   @override
   void initState() {
@@ -53,7 +81,6 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
     _startDate = DateTime(now.year, now.month, now.day);
     _startTime = TimeOfDay.fromDateTime(now);
     _clientId = _clients.first.id;
-    _programId = widget.state.templates.first.id;
     _setDefaultCount();
   }
 
@@ -89,11 +116,9 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
 
   void _generatePreview() {
     final client = _selectedClient;
-    final program = _selectedProgram;
     final count = int.tryParse(_countController.text);
-    if (client == null || program == null || count == null || count < 1) {
-      setState(
-          () => _errorMessage = 'Choose a client, program, and session count.');
+    if (client == null || count == null || count < 1) {
+      setState(() => _errorMessage = 'Choose a client and session count.');
       return;
     }
     final remaining = _remainingUnscheduled(client);
@@ -118,11 +143,16 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
       );
       setState(() {
         _targetCount = count;
+        final assignments = assignWorkoutsInOrder(
+          count: dates.length,
+          sequence: _assignmentSequence,
+        );
         _drafts = [
           for (var index = 0; index < dates.length; index++)
             _BulkScheduleDraft(
               id: 'bulk_${DateTime.now().microsecondsSinceEpoch}_$index',
               startAt: dates[index],
+              workout: assignments[index],
             ),
         ];
         _errorMessage = null;
@@ -135,34 +165,75 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
 
   List<CoachingSession> _buildSessions() {
     final client = _selectedClient!;
-    final program = _selectedProgram!;
     return _drafts!.map((draft) {
       final startAt = draft.startAt;
+      final program = draft.workout;
       return CoachingSession(
         id: draft.id,
         clientId: client.id,
         clientName: client.name,
         coachId: widget.state.currentCoachId,
-        workoutType: program.focus,
-        workoutProgramId: program.id,
-        workoutProgramTitle: program.title,
-        workoutExercises: program.exercises
-            .map((exercise) => exercise.copyWith(completedSets: 0))
-            .toList(),
+        workoutType: program?.focus ?? WorkoutType.fullBody,
+        workoutProgramId: program?.id,
+        workoutProgramTitle: program?.title,
+        workoutExercises: program?.exercises
+                .map((exercise) => exercise.copyWith(
+                      completedSets: 0,
+                      completedSetResults: const [],
+                      hasRecordedSetResults: false,
+                    ))
+                .toList() ??
+            const [],
         date: startAt,
         startTime:
             '${startAt.hour.toString().padLeft(2, '0')}:${startAt.minute.toString().padLeft(2, '0')}',
-        durationMinutes: program.durationMinutes,
+        durationMinutes: program?.durationMinutes ?? 60,
       );
     }).toList();
+  }
+
+  List<_BulkScheduleDraft> _reassignAutomaticWorkouts(
+    List<_BulkScheduleDraft> drafts,
+  ) {
+    final overrides = <int, WorkoutTemplate?>{};
+    for (var index = 0; index < drafts.length; index++) {
+      if (drafts[index].hasWorkoutOverride) {
+        overrides[index] = drafts[index].workout;
+      }
+    }
+    final assignments = assignWorkoutsInOrder(
+      count: drafts.length,
+      sequence: _assignmentSequence,
+      overrides: overrides,
+    );
+    return [
+      for (var index = 0; index < drafts.length; index++)
+        drafts[index].copyWith(
+          workout: assignments[index],
+          clearWorkout: assignments[index] == null,
+        ),
+    ];
+  }
+
+  List<_BulkScheduleDraft> _sortAndReassignWorkouts(
+    Iterable<_BulkScheduleDraft> drafts,
+  ) {
+    final orderedDrafts = drafts.toList()
+      ..sort((first, second) {
+        final byStart = first.startAt.compareTo(second.startAt);
+        return byStart != 0 ? byStart : first.id.compareTo(second.id);
+      });
+    return _reassignAutomaticWorkouts(orderedDrafts);
   }
 
   bool _isPast(_BulkScheduleDraft draft) =>
       draft.startAt.isBefore(DateTime.now());
 
+  int _durationFor(_BulkScheduleDraft draft) =>
+      draft.workout?.durationMinutes ?? 60;
+
   bool _hasConflict(int index) {
     final draft = _drafts![index];
-    final program = _selectedProgram!;
     final existingConflict = widget.state.sessions.any((session) {
       if (session.coachId != widget.state.currentCoachId ||
           session.status == SessionStatus.completed ||
@@ -172,7 +243,7 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
       final startAt = sessionStartAt(session.date, session.startTime);
       return scheduleTimesOverlap(
         startAt: draft.startAt,
-        durationMinutes: program.durationMinutes,
+        durationMinutes: _durationFor(draft),
         otherStartAt: startAt,
         otherEndAt: startAt.add(Duration(minutes: session.durationMinutes)),
       );
@@ -182,10 +253,10 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
       if (entry.key == index) return false;
       return scheduleTimesOverlap(
         startAt: draft.startAt,
-        durationMinutes: program.durationMinutes,
+        durationMinutes: _durationFor(draft),
         otherStartAt: entry.value.startAt,
-        otherEndAt:
-            entry.value.startAt.add(Duration(minutes: program.durationMinutes)),
+        otherEndAt: entry.value.startAt
+            .add(Duration(minutes: _durationFor(entry.value))),
       );
     });
   }
@@ -209,15 +280,12 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
     );
     if (date == null || !mounted) return;
     setState(() {
-      _drafts![index] = draft.copyWith(
-        startAt: DateTime(
-          date.year,
-          date.month,
-          date.day,
-          draft.startAt.hour,
-          draft.startAt.minute,
-        ),
+      final updatedDrafts = [..._drafts!];
+      updatedDrafts[index] = draft.copyWith(
+        startAt: DateTime(date.year, date.month, date.day, draft.startAt.hour,
+            draft.startAt.minute),
       );
+      _drafts = _sortAndReassignWorkouts(updatedDrafts);
     });
   }
 
@@ -229,7 +297,8 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
     );
     if (time == null || !mounted) return;
     setState(() {
-      _drafts![index] = draft.copyWith(
+      final updatedDrafts = [..._drafts!];
+      updatedDrafts[index] = draft.copyWith(
         startAt: DateTime(
           draft.startAt.year,
           draft.startAt.month,
@@ -238,6 +307,7 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
           time.minute,
         ),
       );
+      _drafts = _sortAndReassignWorkouts(updatedDrafts);
     });
   }
 
@@ -259,6 +329,10 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
         trainingDays: _trainingDays,
         daysOff: _daysOff,
       );
+      final assignments = assignWorkoutsInOrder(
+        count: _targetCount,
+        sequence: _assignmentSequence,
+      );
       setState(() {
         _drafts = [
           ...drafts,
@@ -266,6 +340,7 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
             _BulkScheduleDraft(
               id: 'bulk_${DateTime.now().microsecondsSinceEpoch}_$index',
               startAt: extraDates[index],
+              workout: assignments[drafts.length + index],
             ),
         ];
         _errorMessage = null;
@@ -305,10 +380,10 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
     final dateLabel =
         MaterialLocalizations.of(context).formatMediumDate(_startDate);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    if (_clients.isEmpty || widget.state.templates.isEmpty) {
+    if (_clients.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(24),
-        child: Text('An active client and workout program are required.'),
+        child: Text('An active client is required.'),
       );
     }
 
@@ -351,22 +426,32 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                initialValue: _programId,
+                initialValue: _selectedPlanKey,
                 decoration: const InputDecoration(
-                  labelText: 'WORKOUT USED FOR EVERY SESSION',
+                  labelText: 'WORKOUT PLAN (OPTIONAL)',
                 ),
-                items: widget.state.templates
-                    .map((program) => DropdownMenuItem(
-                          value: program.id,
-                          child: Text(program.title),
-                        ))
-                    .toList(),
+                items: [
+                  const DropdownMenuItem(
+                    value: 'none',
+                    child: Text('No workout attached'),
+                  ),
+                  for (final program in _availablePrograms)
+                    DropdownMenuItem(
+                      value: 'program:${program.id}',
+                      child: Text(program.title),
+                    ),
+                  for (final rotation in atlasWorkoutRotationPresets)
+                    DropdownMenuItem(
+                      value: 'rotation:${rotation.id}',
+                      child: Text(rotation.title),
+                    ),
+                ],
                 onChanged: _saving
                     ? null
                     : (value) {
                         if (value == null) return;
                         setState(() {
-                          _programId = value;
+                          _selectedPlanKey = value;
                           _drafts = null;
                           _errorMessage = null;
                         });
@@ -374,7 +459,7 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
               ),
               const SizedBox(height: 4),
               Text(
-                'The selected saved workout and exercises will be attached to each session.',
+                'A selected program or rotation is copied into each session. Each session keeps its own workout snapshot.',
                 style: AppTypography.footnote.copyWith(
                   color: isDark
                       ? AppColors.darkSecondaryText
@@ -579,48 +664,95 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
     final draft = _drafts![index];
     final isPast = _isPast(draft);
     final hasConflict = _hasConflict(index);
+    final selectedWorkoutId = draft.workout?.id ?? 'none';
     return Card(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Row(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        child: Column(
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    MaterialLocalizations.of(context)
-                        .formatMediumDate(draft.startAt),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        MaterialLocalizations.of(context)
+                            .formatMediumDate(draft.startAt),
+                      ),
+                      Text(
+                        MaterialLocalizations.of(context).formatTimeOfDay(
+                          TimeOfDay.fromDateTime(draft.startAt),
+                        ),
+                      ),
+                      if (isPast || hasConflict)
+                        Text(
+                          isPast
+                              ? 'Past time'
+                              : 'Conflicts with another session',
+                          style:
+                              const TextStyle(color: Colors.red, fontSize: 12),
+                        ),
+                    ],
                   ),
-                  Text(
-                    MaterialLocalizations.of(context).formatTimeOfDay(
-                      TimeOfDay.fromDateTime(draft.startAt),
-                    ),
-                  ),
-                  if (isPast || hasConflict)
-                    Text(
-                      isPast ? 'Past time' : 'Conflicts with another session',
-                      style: const TextStyle(color: Colors.red, fontSize: 12),
-                    ),
-                ],
+                ),
+                IconButton(
+                  tooltip: 'Change date',
+                  onPressed: _saving ? null : () => _editDate(index),
+                  icon: const Icon(Icons.calendar_today_outlined),
+                ),
+                IconButton(
+                  tooltip: 'Change time',
+                  onPressed: _saving ? null : () => _editTime(index),
+                  icon: const Icon(Icons.access_time),
+                ),
+                IconButton(
+                  tooltip: 'Skip session',
+                  onPressed: _saving
+                      ? null
+                      : () => setState(() {
+                            final updatedDrafts = [..._drafts!]
+                              ..removeAt(index);
+                            _drafts = _sortAndReassignWorkouts(updatedDrafts);
+                          }),
+                  icon: const Icon(Icons.remove_circle_outline),
+                ),
+              ],
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: selectedWorkoutId,
+              decoration: const InputDecoration(
+                labelText: 'Workout for this session',
+                isDense: true,
               ),
-            ),
-            IconButton(
-              tooltip: 'Change date',
-              onPressed: _saving ? null : () => _editDate(index),
-              icon: const Icon(Icons.calendar_today_outlined),
-            ),
-            IconButton(
-              tooltip: 'Change time',
-              onPressed: _saving ? null : () => _editTime(index),
-              icon: const Icon(Icons.access_time),
-            ),
-            IconButton(
-              tooltip: 'Skip session',
-              onPressed: _saving
+              items: [
+                const DropdownMenuItem(
+                  value: 'none',
+                  child: Text('No workout attached'),
+                ),
+                for (final program in _availablePrograms)
+                  DropdownMenuItem(
+                    value: program.id,
+                    child: Text(program.title),
+                  ),
+              ],
+              onChanged: _saving
                   ? null
-                  : () => setState(() => _drafts!.removeAt(index)),
-              icon: const Icon(Icons.remove_circle_outline),
+                  : (programId) {
+                      if (programId == null) return;
+                      final program = programId == 'none'
+                          ? null
+                          : _availablePrograms
+                              .where((item) => item.id == programId)
+                              .firstOrNull;
+                      setState(() {
+                        _drafts![index] = draft.copyWith(
+                          workout: program,
+                          clearWorkout: program == null,
+                          hasWorkoutOverride: true,
+                        );
+                      });
+                    },
             ),
           ],
         ),
@@ -633,11 +765,28 @@ class _BulkScheduleEditorState extends State<BulkScheduleEditor> {
 }
 
 class _BulkScheduleDraft {
-  const _BulkScheduleDraft({required this.id, required this.startAt});
+  const _BulkScheduleDraft({
+    required this.id,
+    required this.startAt,
+    this.workout,
+    this.hasWorkoutOverride = false,
+  });
 
   final String id;
   final DateTime startAt;
+  final WorkoutTemplate? workout;
+  final bool hasWorkoutOverride;
 
-  _BulkScheduleDraft copyWith({DateTime? startAt}) =>
-      _BulkScheduleDraft(id: id, startAt: startAt ?? this.startAt);
+  _BulkScheduleDraft copyWith({
+    DateTime? startAt,
+    WorkoutTemplate? workout,
+    bool clearWorkout = false,
+    bool? hasWorkoutOverride,
+  }) =>
+      _BulkScheduleDraft(
+        id: id,
+        startAt: startAt ?? this.startAt,
+        workout: clearWorkout ? null : workout ?? this.workout,
+        hasWorkoutOverride: hasWorkoutOverride ?? this.hasWorkoutOverride,
+      );
 }

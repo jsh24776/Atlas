@@ -10,6 +10,7 @@ import 'session_cancel_confirmation.dart';
 import 'session_summary_screen.dart';
 import '../utils/firebase_error_mapper.dart';
 import '../widgets/bulk_schedule_editor.dart';
+import '../widgets/shift_sessions_editor.dart';
 
 class ScheduleScreen extends StatefulWidget {
   final AtlasState state;
@@ -44,6 +45,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 _showBulkScheduleSheet(context);
               },
             ),
+            ListTile(
+              title: const Text('Shift remaining sessions'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _showShiftSessionsSheet(context);
+              },
+            ),
           ],
         ),
       ),
@@ -61,15 +69,26 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       );
       return;
     }
-    if (widget.state.templates.isEmpty) {
+    showAppleModalSheet(
+      context: context,
+      builder: (_) => BulkScheduleEditor(state: widget.state),
+    );
+  }
+
+  void _showShiftSessionsSheet(BuildContext context) {
+    final activeClients = widget.state.clients.where((client) =>
+        client.isActive && client.coachId == widget.state.currentCoachId);
+    if (activeClients.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Create a workout program to schedule.')),
+        const SnackBar(
+          content: Text('No assigned clients are available to shift.'),
+        ),
       );
       return;
     }
     showAppleModalSheet(
       context: context,
-      builder: (_) => BulkScheduleEditor(state: widget.state),
+      builder: (_) => ShiftSessionsEditor(state: widget.state),
     );
   }
 
@@ -387,7 +406,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                               style: AppTypography.headline
                                   .copyWith(fontSize: 16.0)),
                           subtitle: Text(
-                              '${session.workoutProgramTitle ?? session.workoutType.name.toUpperCase()} · ${session.durationMinutes}m'),
+                              '${session.workoutProgramTitle ?? ((session.workoutExercises?.isNotEmpty ?? false) ? session.workoutType.name.toUpperCase() : 'No workout attached')} · ${session.durationMinutes}m'),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
