@@ -9,6 +9,8 @@ import 'live_workout_screen.dart';
 import 'session_cancel_confirmation.dart';
 import 'session_summary_screen.dart';
 import '../utils/firebase_error_mapper.dart';
+import '../widgets/bulk_schedule_editor.dart';
+import '../widgets/shift_sessions_editor.dart';
 
 class ScheduleScreen extends StatefulWidget {
   final AtlasState state;
@@ -21,6 +23,74 @@ class ScheduleScreen extends StatefulWidget {
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
   DateTime _selectedDate = DateTime.now();
+
+  void _showScheduleOptions(BuildContext context) {
+    showAppleModalSheet(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('Schedule one workout'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _showAddSessionSheet(context);
+              },
+            ),
+            ListTile(
+              title: const Text('Schedule all sessions'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _showBulkScheduleSheet(context);
+              },
+            ),
+            ListTile(
+              title: const Text('Shift remaining sessions'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _showShiftSessionsSheet(context);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showBulkScheduleSheet(BuildContext context) {
+    final activeClients = widget.state.clients.where((client) =>
+        client.isActive && client.coachId == widget.state.currentCoachId);
+    if (activeClients.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No assigned clients are available to schedule.'),
+        ),
+      );
+      return;
+    }
+    showAppleModalSheet(
+      context: context,
+      builder: (_) => BulkScheduleEditor(state: widget.state),
+    );
+  }
+
+  void _showShiftSessionsSheet(BuildContext context) {
+    final activeClients = widget.state.clients.where((client) =>
+        client.isActive && client.coachId == widget.state.currentCoachId);
+    if (activeClients.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No assigned clients are available to shift.'),
+        ),
+      );
+      return;
+    }
+    showAppleModalSheet(
+      context: context,
+      builder: (_) => ShiftSessionsEditor(state: widget.state),
+    );
+  }
 
   void _showAddSessionSheet(BuildContext context) {
     final activeClients = widget.state.clients
@@ -289,7 +359,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     ),
                     IconButton(
                       icon: const Icon(Icons.add_circle, size: 28.0),
-                      onPressed: () => _showAddSessionSheet(context),
+                      tooltip: 'Schedule workouts',
+                      onPressed: () => _showScheduleOptions(context),
                     ),
                   ],
                 ),
@@ -335,7 +406,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                               style: AppTypography.headline
                                   .copyWith(fontSize: 16.0)),
                           subtitle: Text(
-                              '${session.workoutProgramTitle ?? session.workoutType.name.toUpperCase()} · ${session.durationMinutes}m'),
+                              '${session.workoutProgramTitle ?? ((session.workoutExercises?.isNotEmpty ?? false) ? session.workoutType.name.toUpperCase() : 'No workout attached')} · ${session.durationMinutes}m'),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [

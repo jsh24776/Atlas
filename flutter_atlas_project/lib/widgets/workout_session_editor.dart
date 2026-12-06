@@ -8,8 +8,14 @@ import '../utils/firebase_error_mapper.dart';
 class WorkoutSessionEditor extends StatefulWidget {
   final WorkoutTemplate? initialTemplate;
   final Future<void> Function(WorkoutTemplate template)? onSave;
+  final bool isCopy;
 
-  const WorkoutSessionEditor({super.key, this.initialTemplate, this.onSave});
+  const WorkoutSessionEditor({
+    super.key,
+    this.initialTemplate,
+    this.onSave,
+    this.isCopy = false,
+  });
 
   @override
   State<WorkoutSessionEditor> createState() => _WorkoutSessionEditorState();
@@ -33,7 +39,7 @@ class _WorkoutSessionEditorState extends State<WorkoutSessionEditor> {
     'Advanced',
     'Elite'
   ];
-  static const _durations = [30, 45, 50, 60, 75, 90];
+  static const _durations = [30, 45, 50, 55, 60, 75, 90];
 
   @override
   void initState() {
@@ -146,14 +152,19 @@ class _WorkoutSessionEditorState extends State<WorkoutSessionEditor> {
     }
     final initialTemplate = widget.initialTemplate;
     final template = WorkoutTemplate(
-        id: initialTemplate?.id ?? 'workout_${DateTime.now().microsecondsSinceEpoch}',
-        title: _titleController.text.trim(),
-        description: _descriptionController.text.trim(),
-        focus: _focus,
-        durationMinutes: _duration,
-        difficulty: _difficulty,
-        exercises: exercises,
-      );
+      id: initialTemplate?.id ??
+          'workout_${DateTime.now().microsecondsSinceEpoch}',
+      title: _titleController.text.trim(),
+      description: _descriptionController.text.trim(),
+      focus: _focus,
+      durationMinutes: _duration,
+      difficulty: _difficulty,
+      exercises: exercises,
+      coachId: initialTemplate?.coachId,
+      clientId: initialTemplate?.clientId ?? '',
+      sourceTemplateId: initialTemplate?.sourceTemplateId,
+      sourceProgramId: initialTemplate?.sourceProgramId,
+    );
     if (widget.onSave == null) {
       Navigator.of(context).pop(template);
       return;
@@ -167,7 +178,8 @@ class _WorkoutSessionEditorState extends State<WorkoutSessionEditor> {
       if (!mounted) return;
       setState(() => _isSaving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(FirebaseErrorMapper.map(error, stackTrace: stack))),
+        SnackBar(
+            content: Text(FirebaseErrorMapper.map(error, stackTrace: stack))),
       );
     }
   }
@@ -212,9 +224,11 @@ class _WorkoutSessionEditorState extends State<WorkoutSessionEditor> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              widget.initialTemplate == null
-                  ? 'Create Workout Session'
-                  : 'Edit Workout Session',
+              widget.isCopy
+                  ? 'Customize Program Copy'
+                  : widget.initialTemplate == null
+                      ? 'Create Workout Session'
+                      : 'Edit Workout Session',
               style: AppTypography.headline,
             ),
             const SizedBox(height: 14),

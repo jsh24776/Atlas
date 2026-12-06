@@ -560,6 +560,10 @@ class WorkoutTemplate {
   final int durationMinutes;
   final String difficulty; // Beginner, Intermediate, Advanced, Elite
   final List<Exercise> exercises;
+  final String? coachId;
+  final String clientId;
+  final String? sourceTemplateId;
+  final String? sourceProgramId;
 
   WorkoutTemplate({
     required this.id,
@@ -569,6 +573,10 @@ class WorkoutTemplate {
     required this.durationMinutes,
     required this.difficulty,
     required this.exercises,
+    this.coachId,
+    this.clientId = '',
+    this.sourceTemplateId,
+    this.sourceProgramId,
   });
 
   Map<String, Object?> toJson() => {
@@ -579,6 +587,10 @@ class WorkoutTemplate {
         'durationMinutes': durationMinutes,
         'difficulty': difficulty,
         'exercises': exercises.map((exercise) => exercise.toJson()).toList(),
+        'coachId': coachId,
+        'clientId': clientId,
+        'sourceTemplateId': sourceTemplateId,
+        'sourceProgramId': sourceProgramId,
       };
 
   factory WorkoutTemplate.fromJson(Map<String, dynamic> json) =>
@@ -592,5 +604,9 @@ class WorkoutTemplate {
         exercises: (json['exercises'] as List<dynamic>)
             .map((item) => Exercise.fromJson(item as Map<String, dynamic>))
             .toList(),
+        coachId: json['coachId'] as String?,
+        clientId: json['clientId'] as String? ?? '',
+        sourceTemplateId: json['sourceTemplateId'] as String?,
+        sourceProgramId: json['sourceProgramId'] as String?,
       );
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/atlas_models.dart';
+import '../data/atlas_workout_programs.dart';
 import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/weight_units.dart';
@@ -8,6 +9,8 @@ import '../widgets/apple_button.dart';
 import '../widgets/apple_bottom_sheet.dart';
 import '../widgets/workout_session_editor.dart';
 import '../utils/firebase_error_mapper.dart';
+
+enum _ProgramCreationChoice { atlas, previous, custom }
 
 class WorkoutsScreen extends StatefulWidget {
   final AtlasState state;
@@ -21,6 +24,127 @@ class WorkoutsScreen extends StatefulWidget {
 class _WorkoutsScreenState extends State<WorkoutsScreen> {
   String _searchQuery = '';
   String _selectedFilter = 'All';
+
+  List<WorkoutTemplate> get _previousPrograms => widget.state.templates
+      .where((program) => program.coachId == widget.state.currentCoachId)
+      .toList();
+
+  Future<void> _showProgramCreationOptions(BuildContext context) async {
+    final choice = await showDialog<_ProgramCreationChoice>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Do you want to use an Atlas workout program?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('Use an Atlas program'),
+              onTap: () => Navigator.pop(
+                dialogContext,
+                _ProgramCreationChoice.atlas,
+              ),
+            ),
+            ListTile(
+              title: const Text('Reuse one of my previous programs (copy)'),
+              onTap: () => Navigator.pop(
+                dialogContext,
+                _ProgramCreationChoice.previous,
+              ),
+            ),
+            ListTile(
+              title: const Text('Create my own'),
+              onTap: () => Navigator.pop(
+                dialogContext,
+                _ProgramCreationChoice.custom,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    switch (choice) {
+      case _ProgramCreationChoice.atlas:
+        final source = await _chooseProgram(
+          context,
+          atlasWorkoutTemplates(),
+          title: 'Choose an Atlas program',
+        );
+        if (source == null || !context.mounted) return;
+        await _showCreateTemplateSheet(
+          context,
+          template: copyWorkoutTemplate(
+            source,
+            id: 'program_${DateTime.now().microsecondsSinceEpoch}',
+            coachId: widget.state.currentCoachId,
+            sourceTemplateId: source.id,
+          ),
+          isCopy: true,
+        );
+      case _ProgramCreationChoice.previous:
+        final previousPrograms = _previousPrograms;
+        if (previousPrograms.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('You have no previous programs to copy yet.'),
+            ),
+          );
+          return;
+        }
+        final source = await _chooseProgram(
+          context,
+          previousPrograms,
+          title: 'Choose a program to copy',
+        );
+        if (source == null || !context.mounted) return;
+        await _showCreateTemplateSheet(
+          context,
+          template: copyWorkoutTemplate(
+            source,
+            id: 'program_${DateTime.now().microsecondsSinceEpoch}',
+            coachId: widget.state.currentCoachId,
+            sourceProgramId: source.id,
+          ),
+          isCopy: true,
+        );
+      case _ProgramCreationChoice.custom:
+        await _showCreateTemplateSheet(context);
+    }
+  }
+
+  Future<WorkoutTemplate?> _chooseProgram(
+    BuildContext context,
+    List<WorkoutTemplate> programs, {
+    required String title,
+  }) =>
+      showAppleModalSheet<WorkoutTemplate>(
+        context: context,
+        builder: (sheetContext) => SizedBox(
+          height: MediaQuery.of(sheetContext).size.height * 0.6,
+          child: ListView(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.screenMargin,
+            ),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(title, style: AppTypography.headline),
+              ),
+              for (final program in programs)
+                Material(
+                  color: Theme.of(sheetContext).colorScheme.surface,
+                  child: ListTile(
+                    title: Text(program.title),
+                    subtitle: Text(
+                      '${_formatWorkoutType(program.focus)} · ${program.exercises.length} exercises · ${program.durationMinutes} min',
+                    ),
+                    onTap: () => Navigator.pop(sheetContext, program),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
 
   String _formatWorkoutType(WorkoutType type) {
     switch (type) {
@@ -235,13 +359,15 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
   Future<void> _showCreateTemplateSheet(
     BuildContext context, {
     WorkoutTemplate? template,
+    bool isCopy = false,
   }) async {
     final editedTemplate = await showAppleModalSheet<WorkoutTemplate>(
       context: context,
       builder: (_) => WorkoutSessionEditor(
         initialTemplate: template,
+        isCopy: isCopy,
         onSave: (editedTemplate) async {
-          if (template == null) {
+          if (template == null || isCopy) {
             await widget.state.addWorkoutTemplate(editedTemplate);
           } else {
             await widget.state.updateWorkoutTemplate(editedTemplate);
@@ -303,9 +429,9 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                       ],
                     ),
                     TextButton.icon(
-                      onPressed: () => _showCreateTemplateSheet(context),
+                      onPressed: () => _showProgramCreationOptions(context),
                       icon: const Icon(Icons.add, size: 16.0),
-                      label: const Text('Create Session',
+                      label: const Text('Create Program',
                           style: TextStyle(fontWeight: FontWeight.w600)),
                       style: TextButton.styleFrom(
                         foregroundColor: isDark ? Colors.black : Colors.white,

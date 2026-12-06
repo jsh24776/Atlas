@@ -28,6 +28,19 @@ class SchedulesRepository {
         AtlasScheduleDocument.fromDoc,
       );
 
+  Future<List<AtlasScheduleDocument>> fetchForCoachBefore(
+    String gymId,
+    String coachId,
+    DateTime endAt,
+  ) async {
+    final snapshot = await _schedules
+        .where('gymId', isEqualTo: gymId)
+        .where('coachId', isEqualTo: coachId)
+        .where('startAt', isLessThan: endAt)
+        .get(const GetOptions(source: Source.server));
+    return snapshot.docs.map(AtlasScheduleDocument.fromDoc).toList();
+  }
+
   Future<String> create(AtlasScheduleDocument schedule, {String? id}) =>
       createMappedDocument(
         _schedules,
