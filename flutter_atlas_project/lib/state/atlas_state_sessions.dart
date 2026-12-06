@@ -4,6 +4,28 @@ mixin _AtlasStateSessions on _AtlasStateCore {
   bool _bulkScheduleSaveInProgress = false;
   bool _shiftSessionsSaveInProgress = false;
 
+  String _scheduleConflictMessage({
+    required DateTime proposedStart,
+    required AtlasScheduleDocument existing,
+    required String action,
+  }) {
+    final clientName = clients
+            .where((client) => client.id == existing.clientId)
+            .map((client) => client.name)
+            .firstOrNull ??
+        sessions
+            .where((session) => session.clientId == existing.clientId)
+            .map((session) => session.clientName)
+            .firstOrNull ??
+        'Unknown client';
+    final status = existing.appData['appStatus'] as String? ?? existing.status;
+    final conflictAt = existing.startAt;
+    return 'Cannot $action: ${formatScheduleDate(proposedStart)} at '
+        '${formatScheduleTime(proposedStart)} overlaps $clientName '
+        '($status, ${formatScheduleDate(conflictAt)} at '
+        '${formatScheduleTime(conflictAt)}).';
+  }
+
   // --- Coach Session Completion with Session Deduction & Commission Generation ---
   Future<void> completeSessionAndDeduct(
     String sessionId, {
@@ -286,6 +308,10 @@ mixin _AtlasStateSessions on _AtlasStateCore {
       final existingClientSchedules = await _firestore
           .collection('schedules')
           .where('gymId', isEqualTo: gymId)
+          // Coach schedule reads are restricted by Firestore rules to rows
+          // owned by the signed-in coach. Keep that constraint in the query
+          // so Firestore can prove the bulk-save preflight is authorized.
+          .where('coachId', isEqualTo: firstSession.coachId)
           .where('clientId', isEqualTo: firstSession.clientId)
           .get(const GetOptions(source: Source.server));
       final existingDocs = existingClientSchedules.docs;
@@ -321,10 +347,12 @@ mixin _AtlasStateSessions on _AtlasStateCore {
             ),
       );
       for (final document in documents) {
-        final conflict = conflicts.any((existing) {
-          if (existing.status == 'completed' ||
-              existing.status == 'cancelled' ||
-              existing.id == document.id) {
+        final conflict = conflicts.where((existing) {
+          if (existing.id == document.id ||
+              !scheduleStatusBlocksTime(
+                status: existing.status,
+                appStatus: existing.appData['appStatus'] as String?,
+              )) {
             return false;
           }
           return scheduleTimesOverlap(
@@ -334,11 +362,13 @@ mixin _AtlasStateSessions on _AtlasStateCore {
             otherStartAt: existing.startAt,
             otherEndAt: existing.endAt,
           );
-        });
-        if (conflict) {
-          throw StateError(
-            'A coach session now overlaps this preview. Refresh the preview and resolve the conflict.',
-          );
+        }).firstOrNull;
+        if (conflict != null) {
+          throw StateError(_scheduleConflictMessage(
+            proposedStart: document.startAt,
+            existing: conflict,
+            action: 'schedule this session',
+          ));
         }
       }
       for (var index = 0; index < documents.length; index++) {
@@ -352,9 +382,11 @@ mixin _AtlasStateSessions on _AtlasStateCore {
             otherStartAt: documents[other].startAt,
             otherEndAt: documents[other].endAt,
           )) {
-            throw StateError(
-              'Sessions in this preview overlap. Change the time before saving.',
-            );
+            throw StateError(_scheduleConflictMessage(
+              proposedStart: documents[index].startAt,
+              existing: documents[other],
+              action: 'schedule this session',
+            ));
           }
         }
       }
@@ -475,13 +507,12 @@ mixin _AtlasStateSessions on _AtlasStateCore {
       for (final schedule in schedules) {
         final startAt = startAtBySessionId[schedule.id]!;
         final endAt = endAtBySessionId[schedule.id]!;
-        final hasConflict = existingCoachSchedules.any((existing) {
+        final conflict = existingCoachSchedules.where((existing) {
           if (remainingIds.contains(existing.id) ||
-              existing.status == 'completed' ||
-              existing.status == 'cancelled' ||
-              existing.status == 'no_show' ||
-              existing.appData['appStatus'] == SessionStatus.completed.name ||
-              existing.appData['appStatus'] == SessionStatus.cancelled.name) {
+              !scheduleStatusBlocksTime(
+                status: existing.status,
+                appStatus: existing.appData['appStatus'] as String?,
+              )) {
             return false;
           }
           return scheduleTimesOverlap(
@@ -490,11 +521,13 @@ mixin _AtlasStateSessions on _AtlasStateCore {
             otherStartAt: existing.startAt,
             otherEndAt: existing.endAt,
           );
-        });
-        if (hasConflict) {
-          throw StateError(
-            'A coach session now overlaps this shift. Refresh the preview and resolve the conflict.',
-          );
+        }).firstOrNull;
+        if (conflict != null) {
+          throw StateError(_scheduleConflictMessage(
+            proposedStart: startAt,
+            existing: conflict,
+            action: 'shift this session',
+          ));
         }
       }
       for (var index = 0; index < schedules.length; index++) {
@@ -509,9 +542,23 @@ mixin _AtlasStateSessions on _AtlasStateCore {
             otherStartAt: otherStartAt,
             otherEndAt: otherEndAt,
           )) {
-            throw StateError(
-              'Sessions in this shift overlap. Change the preview before saving.',
+            final movedConflict = AtlasScheduleDocument(
+              id: schedules[other].id,
+              gymId: schedules[other].gymId,
+              coachId: schedules[other].coachId,
+              clientId: schedules[other].clientId,
+              startAt: otherStartAt,
+              endAt: otherEndAt,
+              status: schedules[other].status,
+              notes: schedules[other].notes,
+              sessionExercises: schedules[other].sessionExercises,
+              appData: schedules[other].appData,
             );
+            throw StateError(_scheduleConflictMessage(
+              proposedStart: startAt,
+              existing: movedConflict,
+              action: 'shift this session',
+            ));
           }
         }
       }

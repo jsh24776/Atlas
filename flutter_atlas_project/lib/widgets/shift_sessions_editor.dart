@@ -5,12 +5,14 @@ import '../state/atlas_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/bulk_schedule.dart';
 import '../utils/firebase_error_mapper.dart';
+import '../utils/schedule_ux.dart';
 import 'apple_button.dart';
 
 class ShiftSessionsEditor extends StatefulWidget {
-  const ShiftSessionsEditor({super.key, required this.state});
+  const ShiftSessionsEditor({super.key, required this.state, this.onSaved});
 
   final AtlasState state;
+  final ValueChanged<DateTime>? onSaved;
 
   @override
   State<ShiftSessionsEditor> createState() => _ShiftSessionsEditorState();
@@ -214,8 +216,16 @@ class _ShiftSessionsEditorState extends State<ShiftSessionsEditor> {
         },
       );
       if (!mounted) return;
+      final shiftedDates = _drafts!.map((draft) => draft.startAt).toList()
+        ..sort();
+      widget.onSaved?.call(shiftedDates.first);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${_drafts!.length} sessions shifted.')),
+        SnackBar(
+          content: Text(
+            '${_drafts!.length} sessions shifted, '
+            '${formatScheduleDateRange(shiftedDates.first, shiftedDates.last)}.',
+          ),
+        ),
       );
       Navigator.pop(context);
     } catch (error, stack) {
